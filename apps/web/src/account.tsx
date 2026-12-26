@@ -1,5 +1,5 @@
 import { BookOpen, CircleCheck, Eye, EyeOff, Mail } from 'lucide-react';
-import { createContext, useContext, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from './api';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
@@ -18,11 +18,41 @@ interface AuthStatus {
 }
 
 const AuthContext = createContext<ReturnType<typeof useData<AuthStatus>> | null>(null);
+const emailVerificationChannel = 'studieberry:email-verification';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const displayNameMaxLength = 80;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const auth = useData<AuthStatus>('/auth/me');
+  const { data, update } = auth;
+  const account = data?.account;
+
+  useEffect(() => {
+    if (!account || account.emailVerified) return;
+    const accountId = account.id;
+    let active = true;
+    const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(emailVerificationChannel);
+
+    async function checkVerification() {
+      const status = await api<AuthStatus>('/auth/me').catch(() => undefined);
+      if (active && status?.account?.emailVerified && status.account.id === accountId) update(status);
+    }
+
+    function checkWhenVisible() {
+      if (!document.hidden) void checkVerification();
+    }
+
+    channel?.addEventListener('message', checkVerification);
+    window.addEventListener('focus', checkWhenVisible);
+    document.addEventListener('visibilitychange', checkWhenVisible);
+    return () => {
+      active = false;
+      channel?.close();
+      window.removeEventListener('focus', checkWhenVisible);
+      document.removeEventListener('visibilitychange', checkWhenVisible);
+    };
+  }, [account, update]);
+
   return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>;
 }
 
@@ -285,7 +315,7 @@ export function AccountPage() {
         <p>{mailConfigured ? 'Confirm your address to receive study-plan reminders.' : 'Email delivery must be configured on the StudieBerry server before verification is available.'}</p>
         {mailConfigured && <button className="button primary" onClick={() => action('send-verification')} disabled={busy}>Send verification email</button>}
       </>}
-      {status && <p className="success" role="status">{status}</p>}
+      {status && !account.emailVerified && <p className="success" role="status">{status}</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
     <div className="account-footer"><Link className="text-link" to="/">Learning dashboard</Link>
@@ -310,6 +340,11 @@ export function VerifyEmailPage() {
       await api('/auth/verify-email', { method: 'POST', body: { token } });
       setVerified(true);
       navigate('/verify-email', { replace: true });
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel(emailVerificationChannel);
+        channel.postMessage(null);
+        channel.close();
+      }
       const status = await api<AuthStatus>('/auth/me').catch(() => undefined);
       if (status) auth.update(status);
     } catch (failure) {

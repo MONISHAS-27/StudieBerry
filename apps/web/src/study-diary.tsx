@@ -1,6 +1,6 @@
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plus } from 'lucide-react';
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plus, X } from 'lucide-react';
 import '@fontsource-variable/caveat';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from './account';
 import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary } from './api';
@@ -32,6 +32,9 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const [drafts, setDrafts] = useState<Record<string, { title?: string; content?: JournalContent } | undefined>>({});
   const [view, setView] = useState<NotebookView>({});
   const [reminder, setReminder] = useState<{ id: string; time: ReminderTime }>();
+  const reminderDialog = useRef<HTMLDialogElement>(null);
+  const reminderDialogId = useId();
+  const reminderTitleId = useId();
   const [reminderClock, setReminderClock] = useState(Date.now);
   const [reminderError, setReminderError] = useState('');
   const [pending, setPending] = useState<'note' | 'reminder'>();
@@ -75,10 +78,10 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const earliestTime = selectedDay === currentIndiaDate ? indiaTime.format(reminderClock + 60_000) : undefined;
   const noTimesToday = earliestTime === '00:00';
   const canSchedule = auth?.mailConfigured && auth.account?.emailVerified;
+  const canChooseTime = canSchedule && !noTimesToday;
   const reminderId = reminder?.id;
   const timeToSave = reminder ? reminderTimeValue(reminder.time) : '';
   const timeTooEarly = Boolean(timeToSave && earliestTime && timeToSave < earliestTime);
-  const selectedDateLabel = entryDate.format(calendarDate(selectedDay));
 
   useEffect(() => {
     if (focusSelected.current) {
@@ -108,6 +111,8 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
 
   useEffect(() => {
     if (!reminderId || !reminderDateAllowed) return;
+    const dialog = reminderDialog.current;
+    if (dialog && !dialog.open) dialog.showModal();
     const timer = setInterval(() => setReminderClock(Date.now()), 10_000);
     return () => clearInterval(timer);
   }, [reminderId, reminderDateAllowed]);
@@ -200,6 +205,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
     try {
       const entries = await api<DiaryEntry[]>(`${dayPath}/${id}/reminder`, { method: 'PUT', body: { time } });
       dayData.update(entries);
+      reminderDialog.current?.close();
       setReminder(undefined);
       setMessage(time === null ? 'Reminder removed.' : 'Reminder saved.');
     } catch (failure) {
@@ -310,10 +316,11 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
           <p className="diary-page-number" role="status">Page {pageIndex + 1} of {entries.length}</p>
           <div className="diary-entry-actions">
             <button className="text-link" type="button" onClick={() => compose('edit')} disabled={busy}><Pencil size={14} aria-hidden="true" /> Edit note</button>
-            {reminderDateAllowed && !entry.reminderSent && <button className="text-link" type="button" aria-expanded={reminderId === entry.id} disabled={busy}
+            {reminderDateAllowed && !entry.reminderSent && <button className="text-link" type="button" aria-haspopup="dialog"
+              aria-controls={reminderId === entry.id ? reminderDialogId : undefined} disabled={busy}
               onClick={() => {
                 setReminderClock(Date.now());
-                setReminder(reminderId === entry.id ? undefined : { id: entry.id, time: readReminderTime(entry.reminderTime) });
+                setReminder({ id: entry.id, time: readReminderTime(entry.reminderTime) });
                 setReminderError('');
                 setMessage('');
               }}><Bell size={14} /> {entry.reminderTime ? 'Edit reminder' : 'Set reminder'}</button>}
@@ -321,37 +328,43 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
           {reminderDateAllowed && entry.reminderTime && <small className="diary-reminder-time">
             {entry.reminderSent ? 'Email reminder sent' : `Email reminder at ${entry.reminderTime} India time`}
           </small>}
-          {reminderDateAllowed && reminder?.id === entry.id && <div className="diary-reminder-editor">
-            {!auth?.mailConfigured ? <p>Email delivery is unavailable until SMTP is configured.</p> :
-              !auth.account?.emailVerified && <Link className="text-link" to="/account">Verify your email to set a reminder</Link>}
-            {canSchedule && noTimesToday && <p>There are no reminder times left today.</p>}
-            <form className="reminder-form" onSubmit={(event) => {
-              event.preventDefault();
-              if (canSchedule && !noTimesToday && !timeTooEarly && timeToSave) void saveReminder(entry.id, timeToSave);
-            }}>
-              <div className="reminder-fields">
-                <div className="reminder-date-field">
-                  <span>Journal date</span>
-                  <button type="button" className="button secondary reminder-date-button" aria-controls="journal-date-picker"
-                    aria-label={`Choose journal date, ${selectedDateLabel}`} disabled={busy}
-                    onClick={() => selectedButton.current?.focus()}>
-                    <CalendarDays size={16} aria-hidden="true" /><time dateTime={selectedDay}>{selectedDateLabel}</time>
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </button>
+          {reminderDateAllowed && reminder?.id === entry.id && <dialog className="journal-reminder-dialog" id={reminderDialogId}
+            ref={reminderDialog} aria-labelledby={reminderTitleId} onClose={() => setReminder(undefined)}
+            onCancel={(event) => { if (busy) event.preventDefault(); }}
+            onClick={(event) => { if (!busy && event.target === event.currentTarget) event.currentTarget.close(); }}>
+            <div className="journal-reminder-content">
+              <div className="journal-reminder-header">
+                <h2 id={reminderTitleId}>{entry.reminderTime ? 'Edit reminder' : 'Set reminder'}</h2>
+                <button className="button secondary" type="button" aria-label="Close reminder" disabled={busy}
+                  onClick={() => reminderDialog.current?.close()}><X size={17} aria-hidden="true" /></button>
+              </div>
+              <dl className="journal-reminder-date">
+                <dt>Journal date</dt>
+                <dd><CalendarDays size={16} aria-hidden="true" /><time dateTime={selectedDay}>{dayLabel.format(calendarDate(selectedDay))}</time></dd>
+              </dl>
+              <form className="reminder-form" onSubmit={(event) => {
+                event.preventDefault();
+                if (canChooseTime && !timeTooEarly && timeToSave) void saveReminder(entry.id, timeToSave);
+              }}>
+                {!auth?.mailConfigured ? <p>Email delivery is unavailable until SMTP is configured.</p> :
+                  !auth.account?.emailVerified && <Link className="text-link" to="/account">Verify your email to set a reminder</Link>}
+                {canSchedule && noTimesToday && <p>There are no reminder times left today.</p>}
+                {canChooseTime && <div className="journal-reminder-time">
+                  <h3>Time <small>India time</small></h3>
+                  <ReminderTimePicker value={reminder.time} disabled={busy}
+                    onChange={(time) => setReminder({ id: entry.id, time })} />
+                </div>}
+                {canChooseTime && timeTooEarly && <p className="reminder-time-hint" role="status">Choose a time from {earliestTime} India time.</p>}
+                {reminderError && <p className="error" role="alert">{reminderError}</p>}
+                <div className="reminder-actions">
+                  {canChooseTime && <button className="button primary" disabled={busy || !timeToSave || timeTooEarly}>Save reminder</button>}
+                  <button className="button secondary" type="button" disabled={busy} onClick={() => reminderDialog.current?.close()}>Cancel</button>
+                  {entry.reminderTime && <button className="button secondary" type="button" disabled={busy}
+                    onClick={() => void saveReminder(entry.id, null)}>Remove reminder</button>}
                 </div>
-                {canSchedule && !noTimesToday && <ReminderTimePicker value={reminder.time} disabled={busy}
-                  onChange={(time) => setReminder({ id: entry.id, time })} />}
-              </div>
-              {canSchedule && !noTimesToday && timeTooEarly && <p className="reminder-time-hint" role="status">Choose a time from {earliestTime} India time.</p>}
-              <div className="reminder-actions">
-                {canSchedule && !noTimesToday && <button className="button primary" disabled={busy || !timeToSave || timeTooEarly}>Save reminder</button>}
-                <button className="button secondary" type="button" disabled={busy} onClick={() => setReminder(undefined)}>Cancel</button>
-                {entry.reminderTime && <button className="button secondary" type="button" disabled={busy}
-                  onClick={() => void saveReminder(entry.id, null)}>Remove reminder</button>}
-              </div>
-            </form>
-            {reminderError && <p className="error" role="alert">{reminderError}</p>}
-          </div>}
+              </form>
+            </div>
+          </dialog>}
         </div>}
         <p className="diary-message" role="status">{message}</p>
       </section>
