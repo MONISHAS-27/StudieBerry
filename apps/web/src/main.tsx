@@ -2,7 +2,7 @@ import { StrictMode, Suspense, lazy, useEffect, useId, useRef, useState, type Fo
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces, CalendarDays,
+  Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
   LibraryBig, ListChecks, Lock, NotebookPen, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Sparkles, Target, Terminal, Trash2, Trophy, UserRound,
 } from 'lucide-react';
@@ -85,7 +85,7 @@ function StudyBanner({ journal = false }: { journal?: boolean }) {
   return <section className={`hero ${journal ? 'journal-hero' : 'dashboard-hero'}`}>
     <div className="hero-art" aria-hidden="true" />
     <div className="hero-copy">
-      {journal ? <h1>Study Journal</h1> : <h2>Small bites, Big shine</h2>}
+      <h1>{journal ? 'Study Journal' : 'Small bites, Big shine'}</h1>
       {journal ? <p>Small bites, Big shine</p> : <>
         <p>Build a study plan that fits your day. Note it and Make it !!!</p>
         <Link className="button primary" to="/courses">Explore courses <ArrowRight size={17} aria-hidden="true" /></Link>
@@ -126,12 +126,6 @@ function DashboardPage() {
   ];
   if (attemptedClassrooms.length) stats.push({ kind: 'quizzes', Icon: Trophy, value: quizzes, label: 'Quizzes passed' });
   return <>
-    <div className="page-heading dashboard-heading">
-      <div><h1>Learning dashboard</h1><p>See your progress and pick up where you left off.</p></div>
-      <div className="dashboard-actions">
-        <Link className="button secondary" to="/journal"><CalendarDays size={17} aria-hidden="true" /> Open study Journal</Link>
-      </div>
-    </div>
     <StudyBanner />
     <div className="stats">
       {stats.map(({ kind, Icon, value, label }) => <div className={`panel stat stat-${kind}`} key={kind}>

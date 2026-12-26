@@ -300,6 +300,24 @@ The user asked “should merge in work branch”. The merge of `7d1f63c` into `w
 
 On PR #17 at `af8cae9`, the Node.js 22.12.0 job failed at `npm test`. The migration test reproduced the failure locally because that version's SQLite API does not implement `StatementSync.iterate()`. The importer now uses bounded queries that seek by row ID. All 47 tests passed locally on Node.js 22.12.0 and Node.js 24 with PostgreSQL 18.
 
+## Refreshing verification after opening an email link
+
+The user reported, “email is already verified but why still it shows verify”. On `dfb0db7`, the original Study Journal tab could keep the verification status it loaded before the learner confirmed in another tab. The account provider now rechecks verification when another StudieBerry tab confirms an address, and when an unverified account returns to a visible tab. The open reminder editor keeps its selected entry.
+
+The new Chromium regression reproduced the stale prompt on the previous production build. With a capture mailer and isolated PostgreSQL, a learner confirmed a real verification link in a second tab, returned to the open journal reminder, and saved a reminder for the selected note. On Node.js 24.22.3, clean installation, type checks, the production build, all 47 API and migration tests with PostgreSQL, and all 11 Chromium scenarios with SQLite passed. [Account state](../apps/web/src/account.tsx) · [Browser scenario](../tests/learner.spec.ts)
+
+## Journal reminder popup
+
+The initial request was “show the set reminder date picker in popup view”. After reviewing that version, the user clarified, “i said show the reminder journal date and time choosing in the modal not the calendar”. On top of `dfb0db7` and the local verification refresh, Set reminder and Edit reminder now open a dialog with the selected entry’s journal date, the existing India-time controls, and the reminder actions. The journal calendar stays on the main page. [Study Journal](../apps/web/src/study-diary.tsx)
+
+On Node.js 24.22.3, a clean installation, type checks, the production build, 46 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. The production browser check used a capture mailer and verified the modal at 320, 390, and 1440 px. It also checked focus restoration, AM/PM conversion, and saving, reopening, and removing the reminder for the same journal entry.
+
+## Dashboard header removal
+
+The user asked to “remove learning dashboard and desc word and open study journal words”. On `dfb0db7` with the local journal reminder changes, the dashboard starts with the existing “Small bites, Big shine” banner. That text is now the page heading, and the Study Journal opens from the sidebar. [Dashboard markup](../apps/web/src/main.tsx)
+
+On Node.js 24.22.3, a clean installation, type checks, the production build, 46 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check verified the header removal, journal navigation, and layouts at 320, 390, and 1440 px.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

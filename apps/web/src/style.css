@@ -85,7 +85,7 @@ p { color: var(--muted); line-height: 1.6; }
 }
 .hero-copy { position: relative; z-index: 1; max-width: min(65%, 710px); padding: clamp(24px, 3.7vw, 44px); }
 .dashboard-hero .hero-copy { max-width: min(100%, 710px); }
-.hero h2 { font-size: clamp(29px, 4vw, 55px); line-height: 1.06; letter-spacing: -.05em; }
+.dashboard-hero h1 { font-size: clamp(29px, 4vw, 55px); line-height: 1.06; letter-spacing: -.05em; font-weight: 730; }
 .hero p { margin: 8px 0 19px; font-size: 16px; }
 .hero-art {
   position: absolute;
@@ -163,7 +163,6 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 5px
 table { margin-top: 8px; width: 100%; text-align: left; color: var(--ink); }
 th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .dashboard-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .study-diary { min-width: 0; scroll-margin-top: 16px; }
 .study-diary.panel { padding: clamp(14px, 1.65vw, 21px); border-color: #f1d8cb; background: #fff0e8; }
 .account-card { max-width: 500px; margin: clamp(12px, 5vh, 56px) auto; padding: clamp(18px, 5vw, 34px); display: grid; gap: 12px; }
@@ -188,17 +187,34 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .account-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .reminder-panel { margin-top: 18px; padding: 18px; }
 .reminder-email { overflow-wrap: anywhere; }
-.diary-reminder-editor { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
 .reminder-form { display: grid; gap: 12px; margin-top: 10px; }
-.diary-reminder-editor > .reminder-form:first-child { margin-top: 0; }
-.reminder-fields { display: flex; align-items: end; flex-wrap: wrap; gap: 14px 18px; }
 .reminder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.reminder-date-field { display: grid; gap: 5px; min-width: 0; }
-.reminder-date-field > span, .reminder-time-picker legend { color: var(--ink); font-size: 13px; font-weight: 700; }
-.reminder-date-button svg:first-child { color: var(--sage-ink); }
-.reminder-date-button svg:last-child { margin-inline-start: 3px; }
+.journal-reminder-dialog {
+  width: min(390px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 16px 48px #45253133;
+}
+.journal-reminder-dialog::backdrop { background: #301f3966; }
+.journal-reminder-content { display: grid; gap: 14px; padding: clamp(16px, 5vw, 22px); }
+.journal-reminder-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.journal-reminder-header h2 { font-size: 20px; }
+.journal-reminder-header .button { min-width: 36px; min-height: 36px; padding: 0; }
+.journal-reminder-date { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
+.journal-reminder-date dt { color: var(--muted); font-size: 12px; font-weight: 650; }
+.journal-reminder-date dd { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.journal-reminder-date svg { flex: 0 0 auto; color: var(--sage-ink); }
+.journal-reminder-content .reminder-form { margin-top: 0; }
+.journal-reminder-time { display: grid; gap: 7px; }
+.journal-reminder-time h3 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
+.journal-reminder-time small { color: var(--muted); font-size: 12px; font-weight: 500; }
 .reminder-time-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
-.reminder-time-picker legend { max-width: 100%; padding: 0; margin-bottom: 5px; }
+.reminder-time-picker legend { max-width: 100%; padding: 0; margin-bottom: 5px; color: var(--ink); font-size: 13px; font-weight: 700; }
 .reminder-time-picker legend svg { display: inline; margin-inline-end: 3px; color: var(--accent-deep); vertical-align: -3px; }
 .reminder-time-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 7px; }
 .reminder-time-part { display: grid; gap: 3px; }

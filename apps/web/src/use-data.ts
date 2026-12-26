@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from './api';
 
 export function useData<T>(path: string | null) {
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string; errorStatus?: number }>({ path });
   const [version, setVersion] = useState(0);
+  const update = useCallback((data: T) => setState({ path, data }), [path]);
   useEffect(() => {
     if (!path) return;
     let active = true;
@@ -18,6 +19,6 @@ export function useData<T>(path: string | null) {
   return {
     ...(state.path === path ? state : { path }),
     retry: () => { setState({ path }); setVersion((value) => value + 1); },
-    update: (data: T) => setState({ path, data }),
+    update,
   };
 }

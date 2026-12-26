@@ -27,7 +27,7 @@ test('prefills a custom subject from search and preserves the form when AI is un
 test('studies Python and sees persisted activity on the dashboard', async ({ page }) => {
   await createLearner(page, 'python@example.com');
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Learning dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Small bites, Big shine' })).toBeVisible();
   const quizResults = page.getByRole('region', { name: 'Quiz results' });
   await expect(quizResults).toHaveCount(0);
   await expect(page.getByText('Quizzes passed', { exact: true })).toHaveCount(0);
@@ -298,9 +298,18 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   await expect(savedNote).toHaveCount(0);
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('Review the Java chapter tomorrow.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
-  await diary.getByRole('button', { name: 'Set reminder' }).click();
-  await expect(diary.getByText('Email delivery is unavailable until SMTP is configured.')).toBeVisible();
-  await diary.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const journalDate = await diary.locator('#diary-day-heading').innerText();
+  const reminderButton = diary.getByRole('button', { name: 'Set reminder' });
+  const reminderDialog = page.getByRole('dialog', { name: 'Set reminder' });
+  await reminderButton.click();
+  await expect(reminderDialog).toBeVisible();
+  await expect(reminderDialog.locator('time')).toHaveText(journalDate);
+  await expect(reminderDialog.getByText('Email delivery is unavailable until SMTP is configured.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(reminderDialog).toHaveCount(0);
+  await expect(reminderButton).toBeFocused();
+  await expect(savedNote).toHaveText('Review the Java chapter tomorrow.');
+
   await diary.getByRole('button', { name: 'Today', exact: true }).click();
   await expect(savedNote).toHaveText(first);
   await diary.getByRole('button', { name: 'Edit note' }).click();
@@ -320,6 +329,47 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   await expect(month).toHaveText(originalMonth ?? '');
   await expect(current).toHaveAccessibleName(/2 notes$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('unlocks journal reminders after verifying email in another tab', async ({ page, context }) => {
+  await createLearner(page, 'verify-journal@example.test');
+  let emailVerified = false;
+  await page.route('**/api/auth/me', async (route) => {
+    const response = await route.fetch();
+    const status = await response.json();
+    await route.fulfill({ response, json: {
+      ...status, mailConfigured: true, account: { ...status.account, emailVerified },
+    } });
+  });
+  await page.goto('/journal');
+  const diary = page.getByRole('region', { name: 'Study Journal' });
+  await diary.locator('button[aria-current="date"]').press('ArrowRight');
+  await diary.getByRole('textbox', { name: 'Add a note' }).fill('Review my Java exercises.');
+  await diary.getByRole('button', { name: 'Save entry' }).click();
+  const journalDate = await diary.locator('#diary-day-heading').innerText();
+  await diary.getByRole('button', { name: 'Set reminder' }).click();
+  const reminderDialog = page.getByRole('dialog', { name: 'Set reminder' });
+  const verifyPrompt = reminderDialog.getByRole('link', { name: 'Verify your email to set a reminder' });
+  await expect(verifyPrompt).toBeVisible();
+
+  const verification = await context.newPage();
+  await verification.route('**/api/auth/verify-email', async (route) => {
+    emailVerified = true;
+    await route.fulfill({ json: { verified: true } });
+  });
+  await verification.goto('/verify-email#test-token');
+  await verification.getByRole('button', { name: 'Confirm email' }).click();
+  await expect(verification.getByText('Your email is verified.')).toBeVisible();
+
+  await expect(verifyPrompt).toHaveCount(0);
+  await expect(reminderDialog.locator('time')).toHaveText(journalDate);
+  await expect(reminderDialog.getByRole('button', { name: 'Save reminder' })).toBeDisabled();
+  await reminderDialog.getByRole('spinbutton', { name: 'Hour' }).fill('9');
+  await reminderDialog.getByRole('spinbutton', { name: 'Minute' }).fill('30');
+  await expect(reminderDialog.getByRole('button', { name: 'Save reminder' })).toBeEnabled();
+  await reminderDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(reminderDialog).toHaveCount(0);
+  await expect(diary.getByRole('article', { name: 'Saved note' })).toHaveText('Review my Java exercises.');
 });
 
 test('opens the journal from the sidebar and saves formatted entries', async ({ page }) => {
