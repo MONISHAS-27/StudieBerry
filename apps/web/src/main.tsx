@@ -224,7 +224,7 @@ function ClassroomForm({ subject, settings, initialTitle, generateCatalog, save,
       {[15, 30, 45].map((value) => <option key={value} value={value}>{value} minutes</option>)}
     </select>
     {error && <p className="error" role="alert">{error}</p>}
-    {(!subject || generateCatalog) && busy && <p role="status">Building the topic roadmap and writing the first lesson…</p>}
+    {(!subject || generateCatalog) && busy && <p role="status">Building the topic roadmap…</p>}
     <div className="actions"><button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
       <button className="button primary" disabled={busy}>{busy ? (generateCatalog ? 'Generating…' : subject ? 'Saving…' : 'Creating…')
         : settings ? 'Save settings' : generateCatalog ? 'Generate classroom' : subject ? 'Create classroom' : 'Generate course'}</button></div>
@@ -349,6 +349,7 @@ function LessonRoadmap({ classroom, unlock, busy, unlocking, batchError }: {
   const visibleLessons = classroom.lessons.slice(classroom.batchStart);
   const modules = classroom.modules ?? [{ title: '', outcome: '', lessonIds: visibleLessons.map(({ id }) => id) }];
   const more = classroom.nextBatchSize;
+  const awaitingFirstLesson = classroom.draft && !classroom.lessons.length;
   const hasFinalQuiz = classroom.modules || classroom.roadmap;
   return <section className="panel roadmap">
     <div className="section-heading">
@@ -373,10 +374,10 @@ function LessonRoadmap({ classroom, unlock, busy, unlocking, batchError }: {
           : <Link to={`lessons/${lesson.id}`}>{row}</Link>}</li>;
       })}</ol>
     </div>)}
-    {more > 0 && !classroom.archived && !classroom.draft && <div className="lesson-batch">
+    {more > 0 && !classroom.archived && (!classroom.draft || awaitingFirstLesson) && <div className="lesson-batch">
       {classroom.nextBatchReady
         ? <button className="button primary" onClick={unlock} disabled={busy}>
-          <Sparkles size={16} /> {unlocking ? 'Writing the next lesson…' : 'Unlock next lesson'}
+          <Sparkles size={16} /> {unlocking ? 'Writing the lesson…' : awaitingFirstLesson ? 'Generate first lesson' : 'Unlock next lesson'}
         </button>
         : <p><Lock size={16} aria-hidden="true" /> Finish your available lessons to unlock the next one.</p>}
       {unlocking && <p role="status">Writing explanations, examples, and practice…</p>}
@@ -399,7 +400,7 @@ function ClassroomPage() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const { data: auth } = useAuth();
-  const [action, setAction] = useState<'plan' | 'archive' | 'expand' | 'unlock' | 'add' | 'delete' | 'generate-classroom' | null>(null);
+  const [action, setAction] = useState<'plan' | 'archive' | 'expand' | 'unlock' | 'add' | 'delete' | 'generate-classroom' | 'example' | null>(null);
   const [error, setError] = useState('');
   const [batchError, setBatchError] = useState('');
   const [status, setStatus] = useState('');
@@ -437,6 +438,22 @@ function ClassroomPage() {
     try {
       detail.update(await api<Detail>(`/classrooms/${id}/add`, { method: 'POST' }));
       setStatus('Course added to your classrooms.');
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setAction(null);
+    }
+  }
+
+  async function openExampleCourse(subjectId: string) {
+    setAction('example');
+    setError('');
+    try {
+      const example = await api<Classroom>('/classrooms', {
+        method: 'POST', body: { subjectId, goal: classroom.goal, dailyMinutes: classroom.dailyMinutes },
+      });
+      setBatchError('');
+      navigate(`/classrooms/${example.id}`);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -519,15 +536,19 @@ function ClassroomPage() {
       setAction(null);
     }
   }
+  const exampleSubjectId = classroom.draft && batchError ? classroom.catalogSubjectId : null;
   return <>
     {classroom.draft ? <BackLink to="/courses">Courses</BackLink> : <BackLink to="/">Dashboard</BackLink>}
     <div className="page-heading course-heading"><CourseIcon id={classroom.catalogSubjectId ?? classroom.subject.id} /><div><h1>{classroom.subject.title}</h1><p>{classroom.goal}</p></div></div>
     {classroom.draft ? <div className="panel archive-notice">
       <div><h2>Course draft</h2><p>Review the roadmap and first lesson before adding this course to your classroom.</p></div>
       <div className="classroom-actions">
-        <button className="button primary" onClick={addToClassroom} disabled={busy}>
+        <button className="button primary" onClick={addToClassroom} disabled={busy || !classroom.lessons.length}>
           <Plus size={16} /> {action === 'add' ? 'Adding…' : 'Add to classroom'}
         </button>
+        {exampleSubjectId && <button className="button secondary" onClick={() => openExampleCourse(exampleSubjectId)} disabled={busy}>
+          {action === 'example' ? 'Opening example…' : 'Use example course'}
+        </button>}
         {deleteButton}
       </div>
     </div> : classroom.archived ? <div className="panel archive-notice">
@@ -568,7 +589,7 @@ function ClassroomPage() {
     </dialog>}
     {state?.showFallback && classroom.source && !status && !action &&
       <p className="classroom-status" role="status">AI couldn’t generate the classroom. The example lessons are available below.</p>}
-    {action === 'generate-classroom' && <p className="classroom-status" role="status">Building the topic roadmap and writing the first lesson…</p>}
+    {action === 'generate-classroom' && <p className="classroom-status" role="status">Building the topic roadmap…</p>}
     {action === 'expand' && <p className="classroom-status" role="status">Building headings for the rest of the course…</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {status && <p className="classroom-status" role="status">{status}</p>}

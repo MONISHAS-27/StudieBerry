@@ -35,7 +35,7 @@ export class Accounts {
   private logger = new Logger(Accounts.name);
 
   constructor(private db: Database, private learning: Learning, private mailer: Mailer | undefined,
-    private clock = () => new Date()) {}
+    private clock = () => new Date(), private waitUntil: (work: Promise<void>) => void = () => undefined) {}
 
   async current(rawToken?: string) {
     if (!rawToken || !tokenPattern.test(rawToken)) return;
@@ -139,6 +139,7 @@ export class Accounts {
     }
 
     const resetToken = token();
+    const resetHash = digest(resetToken);
     const now = this.clock().getTime();
     await this.db.run('DELETE FROM password_resets WHERE expires_at <= ?', now);
     const { changes } = await this.db.run(`
@@ -146,20 +147,22 @@ export class Accounts {
       VALUES (?, ?, ?)
       ON CONFLICT(account_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
       WHERE password_resets.expires_at <= ?
-    `, account.id, digest(resetToken), now + resetLifetime, now + resetLifetime - resetCooldown);
+    `, account.id, resetHash, now + resetLifetime, now + resetLifetime - resetCooldown);
 
     if (changes) {
       const url = new URL('/reset-password', mailer.baseUrl);
       url.hash = resetToken;
-      // Accept the request without waiting for SMTP delivery.
-      setImmediate(async () => {
+      const delivery = Promise.resolve().then(() => mailer.send({ to: email, subject: 'Reset your StudieBerry password',
+        text: `Reset your StudieBerry password using this link.\n\n${url.href}\n\nThis link expires in 30 minutes and can be used once. If you did not request a reset, you can ignore this email.`
+      })).catch(async () => {
+        this.logger.warn('The SMTP server could not deliver a password reset email.');
         try {
-          await mailer.send({ to: email, subject: 'Reset your StudieBerry password',
-            text: `Reset your StudieBerry password using this link.\n\n${url.href}\n\nThis link expires in 30 minutes and can be used once. If you did not request a reset, you can ignore this email.` });
+          await this.db.run('DELETE FROM password_resets WHERE account_id = ? AND token_hash = ?', account.id, resetHash);
         } catch {
-          this.logger.warn('The SMTP server could not deliver a password reset email.');
+          this.logger.warn('The failed password reset token could not be cleared.');
         }
       });
+      this.waitUntil(delivery);
     }
     return { accepted: true };
   }

@@ -48,18 +48,26 @@ const examScope = (input: CustomCourseInput) => input.catalog?.category === 'Exa
 
 export class CourseGenerationError extends Error {}
 
+const maxAttemptMs = 40_000;
+// Leave time for authentication, persistence, and the HTTP response within the 60-second Vercel invocation.
+const generationBudgetMs = 48_000;
+const minimumRetryMs = 10_000;
+
 async function generatePart<T>(ai: StudyAI, part: string, schema: z.ZodType<T>,
   request: Omit<StructuredRequest, 'format' | 'timeoutMs'>) {
   const { $schema, ...format } = z.toJSONSchema(schema, { override: ({ jsonSchema }) => { delete jsonSchema.default; } });
-  async function attempt(instructions: string) {
-    return schema.parse(await ai.generate({ ...request, instructions, format, timeoutMs: null }));
+  const deadline = performance.now() + generationBudgetMs;
+  async function attempt(instructions: string, timeoutMs: number) {
+    return schema.parse(await ai.generate({ ...request, instructions, format, timeoutMs }));
   }
   try {
     try {
-      return await attempt(request.instructions);
+      return await attempt(request.instructions, maxAttemptMs);
     } catch (error) {
-      if (!invalidAIOutput(error) && !aiTimedOut(error)) throw error;
-      return await attempt(request.instructions + ' Follow the schema exactly and remove repetition while keeping the required teaching detail.');
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining < minimumRetryMs || (!invalidAIOutput(error) && !aiTimedOut(error))) throw error;
+      return await attempt(request.instructions + ' Follow the schema exactly and remove repetition while keeping the required teaching detail.',
+        Math.min(maxAttemptMs, remaining));
     }
   } catch (error) {
     throw new CourseGenerationError(`Could not finish the ${part}. ${aiFailureMessage(ai.provider, error)}`);

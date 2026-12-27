@@ -357,13 +357,13 @@ class AccountController {
 export async function createApp(options: {
   databasePath?: string; databaseUrl?: string; planner?: Planner; clock?: () => Date; webRoot?: string; quiet?: boolean;
   mailer?: Mailer; scheduleReminders?: boolean; studyAI?: StudyAI; trustProxy?: boolean;
-  reminderJobs?: ReminderJobs; hostedReminders?: boolean; postgres?: PostgresOptions;
+  reminderJobs?: ReminderJobs; hostedReminders?: boolean; postgres?: PostgresOptions; waitUntil?: (work: Promise<void>) => void;
 } = {}) {
   const databaseUrl = options.databaseUrl ?? (options.databasePath === undefined ? process.env.DATABASE_URL : undefined);
   const db = databaseUrl ? await openPostgres(databaseUrl, options.postgres)
     : openSqlite(options.databasePath ?? process.env.DATABASE_PATH ?? 'data/learnmate.sqlite');
   const learning = new Learning(db, options.planner ?? createPlanner(options.studyAI), options.clock, options.studyAI);
-  const accounts = new Accounts(db, learning, options.mailer, options.clock);
+  const accounts = new Accounts(db, learning, options.mailer, options.clock, options.waitUntil);
   const reminders = new Reminders(db, learning, options.mailer, options.clock, options.reminderJobs, options.hostedReminders);
   @Module({
     controllers: [LearningController, AccountController, ...(options.reminderJobs ? [ReminderJobsController] : [])],
