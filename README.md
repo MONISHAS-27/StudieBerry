@@ -161,3 +161,30 @@ npm run db:import-sqlite -- data/studieberry-backup.sqlite
 The importer reads the backup without changing it, retains IDs and record order, and verifies row counts before committing. A failed import rolls back the copied rows. An occupied destination is rejected. After a successful import, set `DATABASE_URL` to the destination and start the app. Verify `/api/health` and check the migrated learner workflow before reopening to users. Keep the SQLite backup for recovery.
 
 On Render, use `npm ci && npm run build` as the build command, `npm start` as the start command, and `/api/health` as the health check. Set `DATABASE_URL`, `APP_BASE_URL`, and any SMTP or AI settings as private environment variables. Timed reminders need a running backend and access to the configured mail provider.
+
+### One Vercel project for the website and API
+
+Import the **repository root** as a single Vercel project. If the import screen offers separate `api` and `web` projects, use the root project configuration. You can also run `npx vercel link` from the repository root to create or link the project without a deployment, then connect the GitHub repository under **Settings → Git**. Use **Node.js 24** and the **Other** framework preset. The root `vercel.json` sets the install and build commands. Leave the output directory override unset. `npm run build:vercel` builds Vite and NestJS, then packages the static website and a single Node function for `/api/*`.
+
+Set the following in **Settings → Environment Variables**, selecting **Production** for production credentials.
+
+| Variable | Production value |
+| --- | --- |
+| `DATABASE_URL` | Your Neon connection URL with SSL. Use the direct connection for this initial setup because the API runs migrations at initialization. |
+| `APP_BASE_URL` | The actual public HTTPS project domain, such as `https://studieberry.vercel.app`. Use the primary hostname your learners will open. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASS` | Your verified SMTP sender settings. For Gmail use `smtp.gmail.com`, `587`, and a Gmail App Password. |
+| `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Values from your [Upstash QStash](https://upstash.com/docs/qstash/overall/getstarted) account. Both signing keys allow key rotation. |
+| `QSTASH_URL` | Optional. Use the QStash API URL shown by Upstash if it differs from the default. |
+| `CRON_SECRET` | A random secret of at least 16 characters for Vercel to authenticate the daily recovery check. |
+
+Vercel serves the UI and API on the same domain. PostgreSQL is required. Production email credentials should stay out of preview deployments. A preview that needs the API can use a separate Neon database. Verification and password-reset emails use SMTP directly. Scheduled reminders use QStash and the saved reminder times in Asia/Kolkata. A Vercel cron triggers a daily recovery check at 16:00 UTC, around 21:30 India time. QStash handles the individual due times. The first recovery run queues existing reminders for today and tomorrow, then later checks bring future journal reminders into that window as their dates approach.
+
+After configuring the environment, deploy the production branch and check `https://YOUR_PUBLIC_HOST/api/health`. Before turning on production reminders, stop any old server still sending reminders from the same database. To initialize scheduling for reminders that were already saved, call the recovery endpoint once from a shell that has `CRON_SECRET` set privately. You can also retry this call after a scheduler outage.
+
+```sh
+curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" https://YOUR_PUBLIC_HOST/api/jobs/reminders
+```
+
+From a phone on mobile data, open the public URL, sign in, complete email verification, and schedule a journal reminder a few minutes ahead in India time. Close the site and confirm the email arrives. Test a daily classroom reminder separately. Use the Vercel function logs and QStash delivery logs to diagnose failures. Quotas and delivery delays depend on the services' plans. The app stores delivery attempts in PostgreSQL, so retried scheduler requests can skip reminders already marked sent.
+
+Set `main` as the Vercel **Production Branch**. Work on `work`, open a PR, and let the GitHub checks pass before merging. Vercel builds the updated `main` automatically. Changes to production environment variables require a redeploy. The same Node server and 30-second scheduler remain available through the local and VM start command.

@@ -4,7 +4,7 @@ import {
   Param, Post, Put, Query, Req, Res,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import express, { type Request, type Response } from 'express';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,11 +12,12 @@ import { z } from 'zod';
 import { Accounts, AUTH_COOKIE, SESSION_DURATION, tokenPattern } from './accounts';
 import type { StudyAI } from './ai';
 import { subjects, subjectSummary } from './curriculum';
-import { openPostgres, openSqlite } from './persistence';
+import { openPostgres, openSqlite, type PostgresOptions } from './persistence';
 import { Learning } from './learning';
 import type { Mailer } from './mail';
 import { createPlanner, type Planner } from './planner';
 import { Reminders } from './reminders';
+import { REMINDER_JOBS, ReminderJobsController, type ReminderJobs } from './reminder-jobs';
 
 const SESSION_COOKIE = 'learnmate_session';
 const settingsInput = z.object({
@@ -355,27 +356,33 @@ class AccountController {
 
 export async function createApp(options: {
   databasePath?: string; databaseUrl?: string; planner?: Planner; clock?: () => Date; webRoot?: string; quiet?: boolean;
-  mailer?: Mailer; scheduleReminders?: boolean; studyAI?: StudyAI;
+  mailer?: Mailer; scheduleReminders?: boolean; studyAI?: StudyAI; trustProxy?: boolean;
+  reminderJobs?: ReminderJobs; hostedReminders?: boolean; postgres?: PostgresOptions;
 } = {}) {
   const databaseUrl = options.databaseUrl ?? (options.databasePath === undefined ? process.env.DATABASE_URL : undefined);
-  const db = databaseUrl ? await openPostgres(databaseUrl) : openSqlite(options.databasePath ?? process.env.DATABASE_PATH ?? 'data/learnmate.sqlite');
+  const db = databaseUrl ? await openPostgres(databaseUrl, options.postgres)
+    : openSqlite(options.databasePath ?? process.env.DATABASE_PATH ?? 'data/learnmate.sqlite');
   const learning = new Learning(db, options.planner ?? createPlanner(options.studyAI), options.clock, options.studyAI);
   const accounts = new Accounts(db, learning, options.mailer, options.clock);
-  const reminders = new Reminders(db, learning, options.mailer, options.clock);
+  const reminders = new Reminders(db, learning, options.mailer, options.clock, options.reminderJobs, options.hostedReminders);
   @Module({
-    controllers: [LearningController, AccountController],
+    controllers: [LearningController, AccountController, ...(options.reminderJobs ? [ReminderJobsController] : [])],
     providers: [
       { provide: Learning, useValue: learning },
       { provide: Accounts, useValue: accounts },
       { provide: Reminders, useValue: reminders },
+      ...(options.reminderJobs ? [{ provide: REMINDER_JOBS, useValue: options.reminderJobs }] : []),
       { provide: 'DB_LIFECYCLE', useValue: { async onApplicationShutdown() { await reminders.close(); await db.close(); } } },
     ],
   })
   class AppModule {}
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, options.quiet ? { logger: false } : {});
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, new ExpressAdapter(), {
+    ...(options.quiet ? { logger: false } : {}),
+    rawBody: Boolean(options.reminderJobs),
+  });
   app.disable('x-powered-by');
-  if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
+  if (options.trustProxy ?? (process.env.TRUST_PROXY === 'true')) app.set('trust proxy', 1);
   app.use('/api', (req: Request, res: Response, next: () => void) => {
     res.set('Cache-Control', 'private, no-store');
     if (['POST', 'PUT'].includes(req.method)) {

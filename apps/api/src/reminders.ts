@@ -3,11 +3,13 @@ import type { Database } from './persistence';
 import { indiaDay } from './database';
 import type { Learning } from './learning';
 import type { Mailer } from './mail';
+import type { ReminderJobs } from './reminder-jobs';
 
 const indiaTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const claimDuration = 120_000;
 const retryDelay = 5 * 60_000;
 const maxAttempts = 3;
+const dayMs = 86_400_000;
 const diaryReminderSubjects = [
   'Hey, your past self has something to tell you!',
   "You've got a little message from yourself.",
@@ -17,6 +19,11 @@ const diaryReminderSubjects = [
 ];
 
 type DueReminder = { classroom_id: string; session_id: string; email: string };
+type PendingDelivery = { retry_at: number | string; lease_until: number | string };
+
+function indiaTimestamp(day: string, time: string) {
+  return Date.parse(`${day}T${time}:00+05:30`);
+}
 
 export class Reminders {
   private readonly logger = new Logger(Reminders.name);
@@ -25,7 +32,22 @@ export class Reminders {
   private closed = false;
 
   constructor(private db: Database, private learning: Learning, private mailer?: Mailer,
-    private clock = () => new Date()) {}
+    private clock = () => new Date(), private jobs?: ReminderJobs, private hosted = false) {}
+
+  private requireDelivery() {
+    if (!this.mailer) throw new ServiceUnavailableException('Email delivery is not configured.');
+    if (this.hosted && !this.jobs) throw new ServiceUnavailableException('Scheduled reminders are not configured.');
+  }
+
+  private async enqueue(times: number[]) {
+    if (!this.jobs || times.length === 0) return;
+    try {
+      await this.jobs.enqueue(times);
+    } catch {
+      this.logger.warn('The reminder scheduler did not accept a wake-up.');
+      throw new ServiceUnavailableException('The reminder scheduler is unavailable. Try again shortly.');
+    }
+  }
 
   async get(sessionId: string, classroomId: string) {
     await this.learning.savedClassroom(sessionId, classroomId);
@@ -39,7 +61,7 @@ export class Reminders {
       if (time === null) {
         await tx.run('DELETE FROM study_reminders WHERE classroom_id = ?', classroomId);
       } else {
-        if (!this.mailer) throw new ServiceUnavailableException('Email delivery is not configured.');
+        this.requireDelivery();
         if (!emailVerified) throw new ConflictException('Verify your email before scheduling reminders.');
         if (classroom.archived || (await this.learning.summary(classroom, undefined, tx)).isComplete) {
           throw new ConflictException('Reminders are available for classrooms you are still studying.');
@@ -48,38 +70,80 @@ export class Reminders {
           INSERT INTO study_reminders (classroom_id, reminder_time) VALUES (?, ?)
           ON CONFLICT(classroom_id) DO UPDATE SET reminder_time = excluded.reminder_time
         `, classroomId, time);
+        if (this.jobs) {
+          const now = this.clock();
+          const tomorrow = new Date(now.getTime() + dayMs);
+          await this.enqueue([indiaTimestamp(indiaDay(now), time), indiaTimestamp(indiaDay(tomorrow), time)]);
+        }
       }
     });
     return { time };
   }
 
   async setDiary(sessionId: string, day: string, noteId: string, time: string | null, emailVerified: boolean) {
-    const entry = await this.db.get('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?', noteId, sessionId, day);
-    if (!entry) throw new NotFoundException('Diary note not found.');
-    const now = this.clock();
-    const today = indiaDay(now);
-    if (day < today) throw new ConflictException('Diary reminders are available for today and future dates.');
-    const deliveryStarted = 'This reminder has already been sent or is being sent.';
+    await this.db.transaction(async (tx) => {
+      const entry = await tx.get('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?', noteId, sessionId, day);
+      if (!entry) throw new NotFoundException('Diary note not found.');
+      const now = this.clock();
+      const today = indiaDay(now);
+      const stamp = now.getTime();
+      if (day < today) throw new ConflictException('Diary reminders are available for today and future dates.');
+      const deliveryStarted = 'This reminder has already been sent or is being sent.';
 
-    if (time === null) {
-      const { changes } = await this.db.run('DELETE FROM diary_reminders WHERE note_id = ? AND sent_at IS NULL AND lease_until <= ?', noteId, now.getTime());
-      if (!changes && await this.db.get('SELECT 1 FROM diary_reminders WHERE note_id = ?', noteId)) {
-        throw new ConflictException(deliveryStarted);
+      if (time === null) {
+        const { changes } = await tx.run('DELETE FROM diary_reminders WHERE note_id = ? AND sent_at IS NULL AND lease_until <= ?', noteId, stamp);
+        if (!changes && await tx.get('SELECT 1 FROM diary_reminders WHERE note_id = ?', noteId)) {
+          throw new ConflictException(deliveryStarted);
+        }
+        return;
       }
-    } else {
       if (day === today && time <= indiaTime.format(now)) {
         throw new ConflictException('Choose a reminder time later than the current time in India.');
       }
-      if (!this.mailer) throw new ServiceUnavailableException('Email delivery is not configured.');
+      this.requireDelivery();
       if (!emailVerified) throw new ConflictException('Verify your email before scheduling reminders.');
-      const { changes } = await this.db.run(`
+      const { changes } = await tx.run(`
         INSERT INTO diary_reminders (note_id, reminder_time) VALUES (?, ?)
         ON CONFLICT(note_id) DO UPDATE SET reminder_time = excluded.reminder_time, attempts = 0, lease_until = 0, retry_at = 0
         WHERE diary_reminders.sent_at IS NULL AND diary_reminders.lease_until <= ?
-      `, noteId, time, now.getTime());
+      `, noteId, time, stamp);
       if (!changes) throw new ConflictException(deliveryStarted);
-    }
+      const due = indiaTimestamp(day, time);
+      if (this.jobs && due - stamp <= 2 * dayMs) await this.enqueue([due]);
+    });
     return this.learning.diaryDay(sessionId, day);
+  }
+
+  async runHosted(recover = false) {
+    if (!this.jobs) throw new ServiceUnavailableException('Scheduled reminders are not configured.');
+    await this.sendDue();
+    const now = this.clock();
+    const today = indiaDay(now);
+    const pending = await this.db.all<PendingDelivery>(`
+      SELECT retry_at, lease_until FROM reminder_deliveries
+      WHERE day = ? AND sent_at IS NULL AND attempts < ?
+      UNION ALL
+      SELECT reminder.retry_at, reminder.lease_until FROM diary_reminders AS reminder
+      JOIN diary_entries AS entry ON entry.id = reminder.note_id
+      WHERE entry.day = ? AND reminder.sent_at IS NULL AND reminder.attempts > 0 AND reminder.attempts < ?
+    `, today, maxAttempts, today, maxAttempts);
+    const times = pending.map(({ retry_at, lease_until }) => Math.max(Number(retry_at), Number(lease_until)));
+    if (recover) {
+      const tomorrow = indiaDay(new Date(now.getTime() + dayMs));
+      const [daily, diary] = await Promise.all([
+        this.db.all<{ reminder_time: string }>('SELECT DISTINCT reminder_time FROM study_reminders'),
+        this.db.all<{ day: string; reminder_time: string }>(`
+          SELECT DISTINCT entry.day, reminder.reminder_time FROM diary_reminders AS reminder
+          JOIN diary_entries AS entry ON entry.id = reminder.note_id
+          WHERE entry.day IN (?, ?) AND reminder.sent_at IS NULL AND reminder.attempts = 0
+        `, today, tomorrow),
+      ]);
+      for (const { reminder_time } of daily) {
+        times.push(indiaTimestamp(today, reminder_time), indiaTimestamp(tomorrow, reminder_time));
+      }
+      for (const { day, reminder_time } of diary) times.push(indiaTimestamp(day, reminder_time));
+    }
+    await this.enqueue([...new Set(times.filter((time) => time > now.getTime()))]);
   }
 
   start() {
