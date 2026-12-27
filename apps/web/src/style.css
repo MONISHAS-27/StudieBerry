@@ -535,17 +535,32 @@ input[type="radio"] { accent-color: var(--accent); }
 }
 @media (max-width: 620px) {
   .sidebar nav > .sidebar-action { display: none; }
-  .sidebar nav > a:not(.button) { flex: 1; justify-content: center; min-width: 0; font-size: 12px; text-align: center; }
-  .sidebar nav > a > svg { display: none; }
+  .sidebar nav > a:not(.button) { flex: 1; justify-content: center; min-width: 0; min-height: 42px; padding-inline: 5px; font-size: 12px; white-space: nowrap; }
+  .sidebar nav > a > svg { flex-shrink: 0; width: 15px; height: 15px; }
   .page { padding-top: 20px; }
   .hero { min-height: 0; }
   .hero-copy { max-width: 100%; padding: 23px; }
   .hero p { font-size: 14px; }
   .hero-art { width: 52%; opacity: .37; mask-image: linear-gradient(to right, transparent, #000 70%); }
-  .stats { gap: 6px; }
-  .stat { padding: 8px; gap: 5px; flex-direction: column; align-items: flex-start; }
-  .stat div > span { font-size: 11px; line-height: 1.25; display: block; min-height: 26px; }
-  .stat-icon { width: 29px; height: 29px; }
+  .dashboard-hero .hero-copy { width: 60%; padding: clamp(15px, 4.4vw, 24px); }
+  .dashboard-hero h1 { font-size: clamp(24px, 7vw, 36px); }
+  .dashboard-hero h1 span { display: block; }
+  .dashboard-hero p { margin: 8px 0 12px; font-size: 13px; line-height: 1.45; }
+  .dashboard-hero-note { display: none; }
+  .dashboard-hero .button { padding-inline: 10px; font-size: 13px; }
+  .dashboard-hero .hero-art {
+    width: 60%;
+    background-position: right center;
+    background-size: 135% auto;
+    opacity: 1;
+    mask-image: linear-gradient(to right, transparent, #000 30%);
+  }
+  .stats { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .stat { min-width: 0; min-height: 68px; padding: clamp(9px, 2.3vw, 14px); gap: 8px; border-radius: 13px; }
+  .stat-quizzes { grid-column: 1 / -1; }
+  .stat strong { font-size: 21px; }
+  .stat div > span { display: block; margin-top: 3px; font-size: clamp(11px, 3vw, 13px); line-height: 1.25; }
+  .stat-icon { width: 30px; height: 30px; border-radius: 8px; }
   .stat-icon svg { width: 16px; height: 16px; }
   .classroom-grid, .catalog,
   .diary-layout, .diary-standalone .diary-layout { grid-template-columns: minmax(0, 1fr); }
