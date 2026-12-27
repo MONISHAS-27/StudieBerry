@@ -404,12 +404,10 @@ test('unlocks journal reminders after verifying email in another tab', async ({ 
 
 test('sets another reminder for the same journal note after delivery', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-27T13:30:00Z')); // 7:00 PM in India.
-  await createLearner(page, 'repeat-reminder@example.test');
-  await page.route('**/api/auth/me', async (route) => {
-    const response = await route.fetch();
-    const status = await response.json();
-    await route.fulfill({ response, json: { account: { ...status.account, emailVerified: true }, mailConfigured: true } });
-  });
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    account: { id: 'repeat-account', email: 'repeat-reminder@example.test', displayName: null, emailVerified: true },
+    mailConfigured: true,
+  } }));
   const entry = { id: 'repeat-note', note: 'Review my Java exercises.', reminderTime: '18:40', reminderSent: true };
   await page.route('**/api/diary/2026-12-27', (route) => route.fulfill({ json: [entry] }));
   await page.route('**/api/diary/2026-12-27/repeat-note/reminder', (route) => {
