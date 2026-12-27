@@ -354,6 +354,12 @@ The user asked how to deploy the backend on Vercel so StudieBerry can run on the
 
 On Node.js 24.22.3, a clean installation, type checks, the Vercel build, 49 API tests, and all 11 Chromium scenarios with an isolated PostgreSQL server passed. The new tests cover signature validation, India-time scheduling, recovery, SMTP retry, duplicate delivery, cancellation, and recovery from a queue failure during a save. A detached local package smoke test checked SPA links, PostgreSQL health, and authenticated dashboard access with a Secure cookie. The hosted Vercel, Neon, QStash, and SMTP integration needs a production smoke test after the project is configured.
 
+## Mobile installation
+
+The user reported “it shows this app cannot be installed why” and asked to “fix it”. The frontend now links a web app manifest that opens StudieBerry in standalone mode. The Android and iPhone home-screen icons use the existing book mark and brand colors. [Manifest](../apps/web/public/manifest.webmanifest) · [Page metadata](../apps/web/index.html)
+
+On Node.js 24.22.3, type checks, the Vercel build, 48 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because no test database was configured. Chromium reported no installability errors in desktop and Android-emulated sessions against the packaged Vercel output. All three packaged icons decoded at their declared sizes.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
