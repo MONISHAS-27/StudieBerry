@@ -152,8 +152,9 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await expect(latest.getByRole('cell').first()).toHaveText('2');
   await expect(latest.getByRole('cell').last()).toContainText('Java 1');
   await expect(latest.getByRole('cell').last()).toContainText('Python 1');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(page.locator('.stat-quizzes').getByText('Quizzes passed')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test('keeps the mobile tabs and account accessible with a collapsed desktop sidebar', async ({ page }) => {
@@ -186,7 +187,15 @@ test('keeps the mobile tabs and account accessible with a collapsed desktop side
   await expect(close).toHaveCount(0);
   await expect(open).toHaveCount(0);
   await expect(navigation).toBeVisible();
-  await expect(navigation.getByRole('link', { name: 'Journal', exact: true })).toBeVisible();
+  for (const name of ['Dashboard', 'Courses', 'Journal']) {
+    const tab = navigation.getByRole('link', { name, exact: true });
+    const icon = tab.locator('svg');
+    await expect(icon).toBeVisible();
+    const iconBox = (await icon.boundingBox())!;
+    const labelBox = (await tab.locator(':scope > span').boundingBox())!;
+    expect(iconBox.x + iconBox.width).toBeLessThan(labelBox.x);
+    expect(Math.abs(iconBox.y + iconBox.height / 2 - (labelBox.y + labelBox.height / 2))).toBeLessThan(1);
+  }
   await expect(navigation.getByRole('link', { name: 'sidebar-toggle', exact: true })).toHaveCount(0);
   const mobileAccount = page.getByRole('banner').getByRole('link', { name: 'Account', exact: true });
   await mobileAccount.click();

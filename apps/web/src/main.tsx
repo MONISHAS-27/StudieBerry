@@ -68,8 +68,8 @@ function Shell({ children }: { children: ReactNode }) {
         </NavLink>}
       </div>
       <nav id="main-navigation" aria-label="Main navigation">
-        {account && <NavLink to="/" end><LayoutDashboard size={18} aria-hidden="true" /> Dashboard</NavLink>}
-        <NavLink to="/courses"><LibraryBig size={18} aria-hidden="true" /> Courses</NavLink>
+        {account && <NavLink to="/" end><LayoutDashboard size={18} aria-hidden="true" /><span>Dashboard</span></NavLink>}
+        <NavLink to="/courses"><LibraryBig size={18} aria-hidden="true" /><span>Courses</span></NavLink>
         {account && <NavLink to="/journal"><NotebookPen size={18} aria-hidden="true" />
           <span><span className="journal-nav-prefix">Study{' '}</span>Journal</span>
         </NavLink>}
@@ -91,9 +91,9 @@ function StudyBanner({ journal = false }: { journal?: boolean }) {
   return <section className={`hero ${journal ? 'journal-hero' : 'dashboard-hero'}`}>
     <div className="hero-art" aria-hidden="true" />
     <div className="hero-copy">
-      <h1>{journal ? 'Study Journal' : 'Small bites, Big shine'}</h1>
-      {journal ? <p>Small bites, Big shine</p> : <>
-        <p>Build a study plan that fits your day. Note it and Make it !!!</p>
+      {journal ? <><h1>Study Journal</h1><p>Small bites, Big shine</p></> : <>
+        <h1>Small bites, <span>Big shine</span></h1>
+        <p>Build a study plan that fits your day.<span className="dashboard-hero-note"> Note it and Make it !!!</span></p>
         <Link className="button primary" to="/courses">Explore courses <ArrowRight size={17} aria-hidden="true" /></Link>
       </>}
     </div>

@@ -342,6 +342,12 @@ After reviewing the account mockups, the user asked to “show the verified badg
 
 On Node.js 24.22.3, a clean installation, type checks, 46 API tests, the production build, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. An additional Chromium check followed a verification link captured locally and checked badge placement at 320, 390, and 1440 px, long email wrapping, and saving and canceling inline name changes.
 
+## Mobile dashboard and tab icons
+
+The user asked to “add icon in mobile view” and improve the clipped notebook and progress cards. After reviewing the image mockups, they asked for the banner to look like it does “in lap or big screen” and for the tab to “show the icon in front”. They approved implementation of the final mockup. On `1a7822b`, the phone layout places the existing nav icons before their labels, scales the desktop notebook artwork into the right side of the dashboard banner, and shortens the phone banner copy. The progress cards sit side by side, with the optional quiz count on a second row when present. [Dashboard markup](../apps/web/src/main.tsx) · [Responsive styles](../apps/web/src/style.css)
+
+On Node.js 24.22.3, clean installation, type checks, 46 API tests, the production build, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check covered artwork visibility, icon alignment, card sizing, navigation, and page overflow at 320, 390, 620, 768, and 1440 px.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
