@@ -1,0 +1,39 @@
+const { nodeFileTrace } = require('@vercel/nft');
+const { copyFile, cp, mkdir, rm, writeFile } = require('node:fs/promises');
+const { dirname, join, resolve } = require('node:path');
+
+async function main() {
+  const root = resolve(__dirname, '..');
+  const output = join(root, '.vercel/output');
+  const fn = join(output, 'functions/api.func');
+  const handler = 'apps/api/dist/vercel.js';
+  const { fileList } = await nodeFileTrace([join(root, handler)], { base: root, processCwd: root });
+
+  await rm(output, { recursive: true, force: true });
+  await mkdir(fn, { recursive: true });
+  await cp(join(root, 'apps/web/dist'), join(output, 'static'), { recursive: true });
+  for (const file of fileList) {
+    const destination = join(fn, file);
+    await mkdir(dirname(destination), { recursive: true });
+    await copyFile(join(root, file), destination);
+  }
+  await writeFile(join(fn, '.vc-config.json'), JSON.stringify({
+    runtime: 'nodejs24.x', handler, launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60,
+  }, null, 2));
+  await writeFile(join(output, 'config.json'), JSON.stringify({
+    version: 3,
+    routes: [
+      { src: '^/api(?:/.*)?$', dest: '/api' },
+      { src: '^/$', dest: '/index.html' },
+      { handle: 'filesystem' },
+      { src: '^/(?:courses|journal|signin|signup|account|verify-email|forgot-password|reset-password)/?$', dest: '/index.html' },
+      { src: '^/classrooms/[^/.]+(?:/(?:quiz|lessons/[^/.]+))?/?$', dest: '/index.html' },
+    ],
+    crons: [{ path: '/api/jobs/reminders', schedule: '0 16 * * *' }],
+  }, null, 2));
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

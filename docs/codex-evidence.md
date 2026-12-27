@@ -348,6 +348,12 @@ The user asked to “add icon in mobile view” and improve the clipped notebook
 
 On Node.js 24.22.3, clean installation, type checks, 46 API tests, the production build, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check covered artwork visibility, icon alignment, card sizing, navigation, and page overflow at 320, 390, 620, 768, and 1440 px.
 
+## Vercel deployment and hosted reminders
+
+The user asked how to deploy the backend on Vercel so StudieBerry can run on the Hobby plan, then said “yes implement” after reviewing the one-project setup. On `cc69fba`, the root build packages the Vite site and a Node.js 24 function for `/api/*`. The function requires PostgreSQL, serves NestJS on the same origin as the frontend, and uses QStash to trigger due reminders. A daily Vercel Cron check schedules existing and future reminders as they approach. SMTP verification still happens on demand. The local and VM scheduler still runs with the standard start command. [Deployment instructions](../README.md#one-vercel-project-for-the-website-and-api)
+
+On Node.js 24.22.3, a clean installation, type checks, the Vercel build, 49 API tests, and all 11 Chromium scenarios with an isolated PostgreSQL server passed. The new tests cover signature validation, India-time scheduling, recovery, SMTP retry, duplicate delivery, cancellation, and recovery from a queue failure during a save. A detached local package smoke test checked SPA links, PostgreSQL health, and authenticated dashboard access with a Secure cookie. The hosted Vercel, Neon, QStash, and SMTP integration needs a production smoke test after the project is configured.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

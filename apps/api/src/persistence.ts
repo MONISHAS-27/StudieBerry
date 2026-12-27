@@ -144,11 +144,17 @@ async function initializePostgres(pool: Pool) {
   });
 }
 
-export async function openPostgres(connectionString: string): Promise<Database> {
-  const pool = new Pool({ connectionString, connectionTimeoutMillis: 10_000 });
+export interface PostgresOptions {
+  maxConnections?: number;
+  attachPool?: (pool: Pool) => void;
+}
+
+export async function openPostgres(connectionString: string, options: PostgresOptions = {}): Promise<Database> {
+  const pool = new Pool({ connectionString, connectionTimeoutMillis: 10_000, max: options.maxConnections });
   pool.on('error', () => new Logger('PostgreSQL').error('An idle PostgreSQL connection failed.'));
   try {
     await initializePostgres(pool);
+    options.attachPool?.(pool);
   } catch (error) {
     await pool.end();
     throw error;
