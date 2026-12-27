@@ -376,6 +376,12 @@ The user also reported “could not finish the lesson NVDIA took too long to res
 
 The regression tests cover a second delivery for the same note after restart, distinct message IDs, a failed queue update preserving the sent status, and the 6:40 PM to 7:30 PM interaction in Chromium. The AI tests use stubbed provider responses and check the lesson deadline.
 
+## Scrollable reminder picker
+
+The user said “i should choose from the time picker” and approved the image mockup before implementation. Journal and classroom reminders now share scrollable hour and minute wheels, a highlighted selection row, and an AM/PM toggle. The wheels support touch, taps, mouse scrolling, and keyboard navigation. New journal reminders start at the next available minute for today or at 6:00 PM India time for another date. Existing pending reminders open at their saved time. [Shared picker](../apps/web/src/reminder-time-picker.tsx) · [Journal integration](../apps/web/src/study-diary.tsx)
+
+The Vercel build, type checks, 49 API tests, and all 12 Chromium scenarios passed locally. The PostgreSQL migration test was skipped locally because a test database was unavailable. A separate Android-emulated Chromium check swiped both wheels independently, confirmed selection alignment, and verified the AM/PM controls and the journal's future-time check.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

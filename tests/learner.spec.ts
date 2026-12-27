@@ -393,9 +393,10 @@ test('unlocks journal reminders after verifying email in another tab', async ({ 
 
   await expect(verifyPrompt).toHaveCount(0);
   await expect(reminderDialog.locator('time')).toHaveText(journalDate);
-  await expect(reminderDialog.getByRole('button', { name: 'Save reminder' })).toBeDisabled();
-  await reminderDialog.getByRole('spinbutton', { name: 'Hour' }).fill('9');
-  await reminderDialog.getByRole('spinbutton', { name: 'Minute' }).fill('30');
+  const hours = reminderDialog.getByRole('listbox', { name: 'Hour' });
+  await expect(hours.getByRole('option', { selected: true })).toHaveText('6');
+  await hours.press('ArrowDown');
+  await expect(hours.getByRole('option', { selected: true })).toHaveText('7');
   await expect(reminderDialog.getByRole('button', { name: 'Save reminder' })).toBeEnabled();
   await reminderDialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(reminderDialog).toHaveCount(0);
@@ -403,6 +404,7 @@ test('unlocks journal reminders after verifying email in another tab', async ({ 
 });
 
 test('sets another reminder for the same journal note after delivery', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
   await page.clock.setFixedTime(new Date('2026-12-27T13:30:00Z')); // 7:00 PM in India.
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
     account: { id: 'repeat-account', email: 'repeat-reminder@example.test', displayName: null, emailVerified: true },
@@ -420,9 +422,22 @@ test('sets another reminder for the same journal note after delivery', async ({ 
   await page.getByRole('button', { name: 'Set another reminder' }).click();
   const dialog = page.getByRole('dialog', { name: 'Set another reminder' });
   await expect(dialog.getByRole('button', { name: 'Remove reminder' })).toHaveCount(0);
-  await dialog.getByRole('spinbutton', { name: 'Hour' }).fill('7');
-  await dialog.getByRole('spinbutton', { name: 'Minute' }).fill('30');
-  await dialog.getByRole('button', { name: 'PM', exact: true }).click();
+  const hours = dialog.getByRole('listbox', { name: 'Hour' });
+  const minutes = dialog.getByRole('listbox', { name: 'Minute' });
+  await expect(dialog.locator('input')).toHaveCount(0);
+  await expect(hours.getByRole('option', { selected: true })).toHaveText('7');
+  await expect(minutes.getByRole('option', { selected: true })).toHaveText('01');
+  await expect(dialog.getByRole('button', { name: 'PM', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await hours.getByRole('option', { name: '8', exact: true }).click();
+  await expect(hours.getByRole('option', { selected: true })).toHaveText('8');
+  await hours.press('ArrowUp');
+  await minutes.hover();
+  await page.mouse.wheel(0, 44);
+  await expect(minutes.getByRole('option', { selected: true })).toHaveText('02');
+  await minutes.press('Home');
+  for (let step = 0; step < 6; step++) await minutes.press('PageDown');
+  await expect(minutes.getByRole('option', { selected: true })).toHaveText('30');
+  expect(await dialog.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(320);
   await dialog.getByRole('button', { name: 'Save reminder' }).click();
   await expect(page.getByText('Email reminder at 19:30 India time')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit reminder' })).toBeVisible();

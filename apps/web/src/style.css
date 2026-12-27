@@ -227,22 +227,39 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .journal-reminder-time h3 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
 .journal-reminder-time small { color: var(--muted); font-size: 12px; font-weight: 500; }
 .reminder-time-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
-.reminder-time-picker legend { max-width: 100%; padding: 0; margin-bottom: 5px; color: var(--ink); font-size: 13px; font-weight: 700; }
-.reminder-time-picker legend svg { display: inline; margin-inline-end: 3px; color: var(--accent-deep); vertical-align: -3px; }
-.reminder-time-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 7px; }
-.reminder-time-part { display: grid; gap: 3px; }
-.reminder-time-part label { color: var(--muted); font-size: 11px; font-weight: 650; }
-.reminder-time-stepper { display: flex; width: 63px; height: 50px; border: 1px solid var(--field-line); border-radius: 9px; background: white; }
-.reminder-time-stepper input { appearance: textfield; flex: 1; min-width: 0; width: 100%; border: 0; border-radius: 8px 0 0 8px; background: transparent; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
-.reminder-time-stepper input::-webkit-inner-spin-button, .reminder-time-stepper input::-webkit-outer-spin-button { appearance: none; margin: 0; }
-.reminder-time-arrows { display: grid; border-left: 1px solid var(--line); }
-.reminder-time-arrows button { display: grid; width: 24px; place-items: center; color: var(--accent-deep); }
-.reminder-time-arrows button:first-child { border-bottom: 1px solid var(--line); border-radius: 0 8px 0 0; }
-.reminder-time-arrows button:last-child { border-radius: 0 0 8px 0; }
-.reminder-time-arrows button:hover:enabled { background: var(--accent-soft); }
-.reminder-time-stepper :focus-visible { position: relative; outline-offset: -2px; }
-.reminder-period { display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: white; }
-.reminder-period button { min-width: 31px; min-height: 34px; padding: 3px; border-radius: 5px; color: var(--muted); font-size: 11px; font-weight: 750; }
+.reminder-time-controls {
+  --reminder-wheel-row: 44px;
+  display: flex; align-items: end; gap: clamp(8px, 3vw, 18px); max-width: 480px;
+  padding: 10px clamp(8px, 3vw, 18px); border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft);
+}
+.reminder-wheels {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; flex: 1; min-width: 0;
+}
+.reminder-wheels::before {
+  position: absolute; inset-inline: 0; bottom: var(--reminder-wheel-row); height: var(--reminder-wheel-row);
+  border-radius: 11px; background: var(--accent-soft); content: ''; pointer-events: none;
+}
+.reminder-time-part { position: relative; display: grid; min-width: 0; text-align: center; }
+.reminder-wheel-label { color: var(--muted); font-size: 13px; font-weight: 700; }
+.reminder-wheel {
+  height: calc(3 * var(--reminder-wheel-row)); padding-block: var(--reminder-wheel-row); overflow-y: auto;
+  overscroll-behavior-y: contain; scroll-snap-type: y mandatory; touch-action: pan-y;
+  scrollbar-width: none; user-select: none; border-radius: 9px;
+}
+.reminder-wheel::-webkit-scrollbar { display: none; }
+.reminder-wheel:focus-visible { outline-offset: -2px; }
+.reminder-wheel[aria-disabled="true"] { overflow-y: hidden; }
+.reminder-wheel-option {
+  display: grid; place-items: center; height: var(--reminder-wheel-row); scroll-snap-align: center;
+  color: var(--muted); font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.reminder-wheel-option[aria-selected="true"], .reminder-wheel-separator { color: var(--ink); font-size: 25px; font-weight: 780; }
+.reminder-wheel-separator { position: relative; display: grid; place-items: center; height: calc(3 * var(--reminder-wheel-row)); }
+.reminder-period {
+  display: flex; align-items: center; gap: 2px; margin-bottom: calc(var(--reminder-wheel-row) - 3px);
+  padding: 3px; border: 1px solid var(--field-line); border-radius: 11px; background: white;
+}
+.reminder-period button { min-width: 42px; min-height: 42px; padding: 3px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 750; }
 .reminder-period button:hover:enabled { background: var(--surface-soft); }
 .reminder-period button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-deep); }
 .reminder-time-hint { color: var(--accent-deep); font-size: 13px; }
