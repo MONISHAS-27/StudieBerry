@@ -368,6 +368,14 @@ Vercel now tracks password-reset delivery through `waitUntil`. A failed send cle
 
 On Node.js 24, type checks, the Vercel build, 49 API tests, and all 11 Chromium scenarios passed. The local PostgreSQL migration test was skipped because no test database was configured. An additional mobile Chromium check used a stubbed NVIDIA response to save a roadmap, recover from a lesson timeout, and add the course. An SMTP capture server received verification, password-reset, and timed journal-reminder emails. A simulated SMTP `535` was logged as `EAUTH`, and a subsequent verification request succeeded. The production Gmail account and inbox were unavailable for this check.
 
+## Repeat journal reminders and lesson timing
+
+The user sent a journal reminder at 6:40 PM and asked why “i want to set 7.30pm means i cant add”. A sent note now offers **Set another reminder** on the same day. Saving a later time resets delivery state. Each scheduled time has a distinct email message ID, and a retry for that time uses the same ID. [Journal UI](../apps/web/src/study-diary.tsx) · [Reminder delivery](../apps/api/src/reminders.ts)
+
+The user also reported “could not finish the lesson NVDIA took too long to respond”. Detailed lessons now have 85 seconds for an AI attempt and a shared 105-second budget for attempts and retries. The packaged API allows 120 seconds. Roadmaps and quizzes keep their existing deadlines. [Course generation](../apps/api/src/custom-course.ts) · [Vercel function configuration](../scripts/build-vercel.cjs)
+
+The regression tests cover a second delivery for the same note after restart, distinct message IDs, a failed queue update preserving the sent status, and the 6:40 PM to 7:30 PM interaction in Chromium. The AI tests use stubbed provider responses and check the lesson deadline.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

@@ -48,14 +48,15 @@ const examScope = (input: CustomCourseInput) => input.catalog?.category === 'Exa
 
 export class CourseGenerationError extends Error {}
 
-const maxAttemptMs = 40_000;
-// Leave time for authentication, persistence, and the HTTP response within the 60-second Vercel invocation.
-const generationBudgetMs = 48_000;
 const minimumRetryMs = 10_000;
 
 async function generatePart<T>(ai: StudyAI, part: string, schema: z.ZodType<T>,
   request: Omit<StructuredRequest, 'format' | 'timeoutMs'>) {
   const { $schema, ...format } = z.toJSONSchema(schema, { override: ({ jsonSchema }) => { delete jsonSchema.default; } });
+  const isLesson = request.name === 'course_lesson';
+  const maxAttemptMs = isLesson ? 85_000 : 40_000;
+  // A detailed lesson takes longer than headings or quiz questions. Leave time for DB writes within Vercel's 120-second limit.
+  const generationBudgetMs = isLesson ? 105_000 : 48_000;
   const deadline = performance.now() + generationBudgetMs;
   async function attempt(instructions: string, timeoutMs: number) {
     return schema.parse(await ai.generate({ ...request, instructions, format, timeoutMs }));

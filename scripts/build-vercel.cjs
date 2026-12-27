@@ -18,7 +18,7 @@ async function main() {
     await copyFile(join(root, file), destination);
   }
   await writeFile(join(fn, '.vc-config.json'), JSON.stringify({
-    runtime: 'nodejs24.x', handler, launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60,
+    runtime: 'nodejs24.x', handler, launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 120,
   }, null, 2));
   await writeFile(join(output, 'config.json'), JSON.stringify({
     version: 3,

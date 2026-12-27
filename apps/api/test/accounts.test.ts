@@ -252,11 +252,13 @@ it('emails only the scheduled diary note at a later India time and persists deli
   const messages: Delivery[] = [];
   let fail = false;
   let failedSubject: string | undefined;
+  let failedMessageId: string | undefined;
   const mailer: Mailer = {
     baseUrl: new URL('https://learnmate.example.test'),
     async send(message) {
       if (fail) {
         failedSubject = message.subject;
+        failedMessageId = message.messageId;
         throw new Error('Test mail failure');
       }
       messages.push(message);
@@ -336,13 +338,22 @@ it('emails only the scheduled diary note at a later India time and persists deli
     'Some thoughts deserve a second visit.',
   ]).toContain(messages[0].subject);
   expect(messages[0].subject).toBe(failedSubject);
+  expect(messages[0].messageId).toBe(failedMessageId);
   expect((await restarted.get(path).set('Cookie', cookie).expect(200)).body[0].reminderSent).toBe(true);
-  await updateReminder('09:06').expect(409);
   await updateReminder(null).expect(409);
+  await updateReminder('09:00').expect(409);
+  const rescheduled = await updateReminder('09:06').expect(200);
+  expect(rescheduled.body[0]).toMatchObject({ id: first.id, reminderTime: '09:06', reminderSent: false });
   await app.close();
   app = await createApp(options);
   await app.get(Reminders).sendDue();
+  expect(messages).toHaveLength(1);
+  now = new Date('2026-12-10T03:36:00Z');
+  await app.get(Reminders).sendDue();
+  await app.get(Reminders).sendDue();
+  expect(messages).toHaveLength(2);
+  expect(messages[1].messageId).not.toBe(messages[0].messageId);
   now = new Date('2026-12-11T03:35:00Z');
   await app.get(Reminders).sendDue();
-  expect(messages).toHaveLength(1);
+  expect(messages).toHaveLength(2);
 });
