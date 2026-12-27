@@ -324,6 +324,12 @@ The user asked, “add search icon beside add custom subject botton remove the *
 
 On Node.js 24.22.3, a clean installation, type checks, the production build, 46 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check verified filtering, focus, and the search layout at 320, 390, and 1440 px.
 
+## Mobile account icon
+
+The user requested, “in mobile screen response remove the sidebar close button there show the user icon remove Monyyy user name from tabs”. On `ca46197`, the narrow header shows an account icon beside the StudieBerry logo, and the tabs contain page navigation. The desktop collapse preference applies at desktop widths. [Header markup](../apps/web/src/main.tsx)
+
+On Node.js 24.22.3, a clean installation, type checks, the production build, 46 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check verified the icon and tabs at widths from 320 to 900 px and restored the desktop collapse preference at 901 px.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

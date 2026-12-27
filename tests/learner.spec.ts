@@ -9,8 +9,7 @@ test('prefills a custom subject from search and preserves the form when AI is un
   await page.setViewportSize({ width: 320, height: 812 });
   await createLearner(page, 'custom-course@example.test');
   await page.goto('/courses');
-  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
-  await expect(navigation.getByRole('link', { name: 'custom-course', exact: true })).toHaveAttribute('href', '/account');
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('href', '/account');
   const searchToggle = page.getByRole('button', { name: 'Search courses', exact: true });
   const search = page.getByRole('searchbox', { name: 'Search courses' });
   await expect(search).toHaveCount(0);
@@ -157,7 +156,7 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test('collapses and restores the sidebar across pages and viewport sizes', async ({ page }) => {
+test('keeps the mobile tabs and account accessible with a collapsed desktop sidebar', async ({ page }) => {
   await createLearner(page, 'sidebar-toggle@example.com');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
@@ -183,16 +182,25 @@ test('collapses and restores the sidebar across pages and viewport sizes', async
   await expect(open).toBeVisible();
   await expect.poll(() => content.evaluate((element) => element.getBoundingClientRect().width)).toBe(1440);
 
-  await open.click();
-  await expect(navigation.getByRole('link', { name: 'Courses', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect.poll(() => content.evaluate((element) => element.getBoundingClientRect().width)).toBe(expandedWidth);
-
   await page.setViewportSize({ width: 320, height: 800 });
-  await close.click();
-  await expect(navigation).toBeHidden();
-  await open.click();
+  await expect(close).toHaveCount(0);
+  await expect(open).toHaveCount(0);
   await expect(navigation).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'sidebar-toggle', exact: true })).toHaveCount(0);
+  const mobileAccount = page.getByRole('banner').getByRole('link', { name: 'Account', exact: true });
+  await mobileAccount.click();
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+  await expect(mobileAccount).toHaveAttribute('aria-current', 'page');
+  await navigation.getByRole('link', { name: 'Courses', exact: true }).click();
+  await expect(navigation.getByRole('link', { name: 'Courses', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(navigation).toBeHidden();
+  await expect(mobileAccount).toHaveCount(0);
+  await open.click();
+  await expect(navigation.getByRole('link', { name: 'sidebar-toggle', exact: true })).toBeVisible();
+  await expect.poll(() => content.evaluate((element) => element.getBoundingClientRect().width)).toBe(expandedWidth);
 });
 
 test('finds a course and updates, archives, and restores a classroom on mobile', async ({ page }) => {
@@ -449,6 +457,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
 
   await page.getByRole('link', { name: 'Create an account' }).click();
   const signup = page.getByRole('region', { name: 'Create your account' });
+  const header = page.getByRole('banner');
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
   await signup.getByLabel('Display name (optional)').fill('Java Learner');
   await signup.getByLabel('Email address').fill('learner@example.com');
@@ -460,17 +469,17 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await signup.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
   await expect(page.getByText('learner@example.com')).toBeVisible();
-  const accountLink = navigation.getByRole('link', { name: 'Java Learner', exact: true });
-  await expect(accountLink).toBeVisible();
-  await expect(accountLink).toHaveText('Java Learner');
+  const accountLink = header.getByRole('link', { name: 'Account', exact: true });
+  await expect(accountLink).toHaveAttribute('href', '/account');
+  await expect(navigation.getByRole('link', { name: 'Java Learner', exact: true })).toHaveCount(0);
   await page.getByLabel('Display name', { exact: true }).fill('தமிழ் Learner');
   await page.getByRole('button', { name: 'Save name', exact: true }).click();
-  await expect(navigation.getByRole('link', { name: 'தமிழ் Learner', exact: true })).toBeVisible();
+  await expect(page.getByText('Display name saved.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
 
   const signin = page.getByRole('region', { name: 'Sign in to StudieBerry' });
   await expect(signin).toBeVisible();
-  await expect(navigation.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(header.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', '/signin');
   await page.goto('/');
   await expect(page).toHaveURL(/\/signin$/);
   await expect(diary).toHaveCount(0);
@@ -489,7 +498,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await page.getByRole('link', { name: 'Courses', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
   await page.reload();
-  await navigation.getByRole('link', { name: 'தமிழ் Learner', exact: true }).click();
+  await accountLink.click();
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('தமிழ் Learner');
   expect((await page.request.post('/api/auth/signout', { data: {} })).status()).toBe(200);

@@ -42,6 +42,7 @@ function Shell({ children }: { children: ReactNode }) {
     catch { return false; }
   });
   const account = data?.account;
+  const accountPath = account ? '/account' : '/signin';
   const accountName = account ? account.displayName ?? account.email.split('@', 1)[0] : 'Sign in';
   const sidebarAction = sidebarCollapsed ? 'Open sidebar' : 'Close sidebar';
   const SidebarIcon = sidebarCollapsed ? PanelLeftOpen : PanelLeftClose;
@@ -62,13 +63,16 @@ function Shell({ children }: { children: ReactNode }) {
           aria-controls="main-navigation" aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
           <SidebarIcon size={19} aria-hidden="true" />
         </button>
+        {data && <NavLink to={accountPath} className="mobile-account-link" aria-label={account ? 'Account' : 'Sign in'}>
+          <UserRound size={19} aria-hidden="true" />
+        </NavLink>}
       </div>
-      <nav id="main-navigation" aria-label="Main navigation" hidden={sidebarCollapsed}>
+      <nav id="main-navigation" aria-label="Main navigation">
         {account && <NavLink to="/" end><LayoutDashboard size={18} aria-hidden="true" /> Dashboard</NavLink>}
         <NavLink to="/courses"><LibraryBig size={18} aria-hidden="true" /> Courses</NavLink>
         {account && <NavLink to="/journal"><NotebookPen size={18} aria-hidden="true" /> Study Journal</NavLink>}
         <Link className="button primary sidebar-action" to="/courses"><Plus size={17} aria-hidden="true" /> New classroom</Link>
-        {data && <NavLink className="account-link" to={account ? '/account' : '/signin'} title={accountName}>
+        {data && <NavLink className="account-link" to={accountPath} title={accountName}>
           <span className="account-icon"><UserRound size={18} aria-hidden="true" /></span>
           <span className="sidebar-account-name">{accountName}</span>
         </NavLink>}

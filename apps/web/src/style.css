@@ -28,7 +28,6 @@ button:disabled { cursor: wait; opacity: .65; }
 .skip { position: absolute; top: -100px; left: 1rem; padding: 12px; z-index: 5; background: white; }
 .skip:focus { top: 1rem; }
 .app-shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; }
-.app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .sidebar {
   position: sticky;
   top: 0;
@@ -47,11 +46,10 @@ button:disabled { cursor: wait; opacity: .65; }
 .sidebar-heading .brand { gap: 7px; font-size: 20px; }
 .brand-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-deep); }
 .brand-accent { color: var(--accent-deep); }
-.sidebar-toggle { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); color: var(--accent-deep); }
-.sidebar-toggle:hover { background: var(--accent-soft); border-color: var(--field-line); }
-.sidebar-collapsed > .sidebar { position: sticky; z-index: 3; height: auto; overflow: visible; padding: 9px clamp(16px, 2.7vw, 38px); border-right: 0; border-bottom: 1px solid var(--line); background: var(--paper); }
-.sidebar-collapsed .sidebar-heading { justify-content: flex-start; gap: 12px; }
-.sidebar nav:not([hidden]) { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0; }
+.sidebar-toggle, .mobile-account-link { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); color: var(--accent-deep); }
+.sidebar-toggle:hover, .mobile-account-link:is(:hover, .active) { background: var(--accent-soft); border-color: var(--field-line); }
+.mobile-account-link { display: none; }
+.sidebar nav { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0; }
 .sidebar nav a:not(.button) { display: flex; align-items: center; gap: 10px; min-height: 43px; padding: 8px 11px; border-radius: 9px; color: var(--muted); font-size: 14px; font-weight: 650; }
 .sidebar nav a:not(.button):hover, .sidebar nav a.active:not(.button) { color: var(--accent-deep); background: var(--accent-soft); }
 .sidebar nav > .sidebar-action { margin: 12px 0 8px; }
@@ -502,21 +500,27 @@ input[type="radio"] { accent-color: var(--accent); }
 .success, .result { display: flex; align-items: center; gap: 8px; background: #f9ece9; color: #733e4c; }
 .success { background: var(--accent-soft); color: var(--accent); }
 
+@media (width > 900px) {
+  .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .sidebar-collapsed > .sidebar { position: sticky; z-index: 3; height: auto; overflow: visible; padding: 9px clamp(16px, 2.7vw, 38px); border-right: 0; border-bottom: 1px solid var(--line); background: var(--paper); }
+  .sidebar-collapsed .sidebar-heading { justify-content: flex-start; gap: 12px; }
+  .sidebar-collapsed .sidebar nav { display: none; }
+}
 @media (max-width: 900px) {
   .app-shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: static; height: auto; gap: 10px; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .sidebar nav:not([hidden]) { flex-direction: row; gap: 4px; }
+  .sidebar-toggle, .sidebar nav > a.account-link { display: none; }
+  .mobile-account-link { display: grid; }
+  .sidebar nav { flex-direction: row; gap: 4px; }
   .sidebar nav > a:not(.button) { min-height: 36px; padding: 5px 8px; gap: 5px; }
   .sidebar nav > .sidebar-action { margin: 0; min-height: 36px; padding: 5px 9px; }
-  .sidebar nav .account-link { margin-top: 0; margin-left: auto; }
-  .account-icon { width: auto; height: auto; background: transparent; color: inherit; }
   .classroom-grid { gap: 13px; }
   .catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
   .sidebar nav > .sidebar-action { display: none; }
   .sidebar nav > a:not(.button) { flex: 1; justify-content: center; min-width: 0; font-size: 12px; text-align: center; }
-  .sidebar nav > a > svg, .account-icon { display: none; }
+  .sidebar nav > a > svg { display: none; }
   .page { padding-top: 20px; }
   .hero { min-height: 0; }
   .hero-copy { max-width: 100%; padding: 23px; }
