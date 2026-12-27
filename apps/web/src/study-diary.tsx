@@ -320,8 +320,10 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
             {reminderDateAllowed && <button className="text-link" type="button" aria-haspopup="dialog"
               aria-controls={reminderId === entry.id ? reminderDialogId : undefined} disabled={busy}
               onClick={() => {
-                setReminderClock(Date.now());
-                setReminder({ id: entry.id, time: readReminderTime(entry.reminderSent ? null : entry.reminderTime) });
+                const now = Date.now();
+                const defaultTime = selectedDay === indiaDate.format(now) ? indiaTime.format(now + 60_000) : '18:00';
+                setReminderClock(now);
+                setReminder({ id: entry.id, time: readReminderTime((!entry.reminderSent && entry.reminderTime) || defaultTime) });
                 setReminderError('');
                 setMessage('');
               }}><Bell size={14} /> {reminderLabel}</button>}
@@ -353,7 +355,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
                 {canChooseTime && <div className="journal-reminder-time">
                   <h3>Time <small>India time</small></h3>
                   <ReminderTimePicker value={reminder.time} disabled={busy}
-                    onChange={(time) => setReminder({ id: entry.id, time })} />
+                    onChange={(change) => setReminder((current) => current && { ...current, time: { ...current.time, ...change } })} />
                 </div>}
                 {canChooseTime && timeTooEarly && <p className="reminder-time-hint" role="status">Choose a time from {earliestTime} India time.</p>}
                 {reminderError && <p className="error" role="alert">{reminderError}</p>}

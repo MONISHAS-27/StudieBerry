@@ -453,7 +453,8 @@ function ReminderSettings({ id, active, mailConfigured, email }: { id: string; a
       event.preventDefault();
       if (canSchedule && !busy && time) void save(time);
     }}>
-      {canSchedule && <ReminderTimePicker value={selectedTime} onChange={setSelection} disabled={busy} daily />}
+      {canSchedule && <ReminderTimePicker value={selectedTime} disabled={busy}
+        onChange={(change) => setSelection((current) => ({ ...(current ?? selectedTime), ...change }))} />}
       <div className="reminder-actions">
         {canSchedule && <button className="button primary" disabled={busy || !time}>Save reminder</button>}
         {reminder.data.time && <button className="button secondary" type="button" onClick={() => save(null)} disabled={busy}>Turn off</button>}
