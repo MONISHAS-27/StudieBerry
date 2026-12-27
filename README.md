@@ -187,4 +187,6 @@ curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" https://YOUR_PUBLIC_HOST/api
 
 From a phone on mobile data, open the public URL, sign in, complete email verification, and schedule a journal reminder a few minutes ahead in India time. Close the site and confirm the email arrives. Test a daily classroom reminder separately. Use the Vercel function logs and QStash delivery logs to diagnose failures. Quotas and delivery delays depend on the services' plans. The app stores delivery attempts in PostgreSQL, so retried scheduler requests can skip reminders already marked sent.
 
+If verification email fails, look for `StudieBerry SMTP delivery failed` in the Vercel function logs. For Gmail, `EAUTH` or SMTP `535` means Google rejected authentication. Confirm that `SMTP_USER` is the sender's Gmail address and `SMTP_PASS` is an active App Password for that account, then redeploy Production if you change either value.
+
 Set `main` as the Vercel **Production Branch**. Work on `work`, open a PR, and let the GitHub checks pass before merging. Vercel builds the updated `main` automatically. Changes to production environment variables require a redeploy. The same Node server and 30-second scheduler remain available through the local and VM start command.

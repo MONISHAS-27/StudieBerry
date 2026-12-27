@@ -7,7 +7,7 @@ export interface StructuredRequest {
   input: object;
   format: Record<string, unknown>;
   maxTokens: number;
-  timeoutMs?: number | null;
+  timeoutMs?: number;
 }
 
 export interface StudyAI {
@@ -83,7 +83,7 @@ function nvidiaAI(apiKey: string, model: string): StudyAI {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         redirect: 'error',
-        signal: timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           model,
           max_tokens: maxTokens + 2048,
@@ -106,7 +106,7 @@ function openRouterAI(apiKey: string): StudyAI {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         redirect: 'error',
-        signal: timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           model: museFreeModel,
           // This model uses reasoning tokens before writing the JSON response.
@@ -140,7 +140,7 @@ export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefi
         const response = await fetch(new URL('/api/chat', baseUrl), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(timeoutMs),
           body: JSON.stringify({
             model, stream: false, format,
             options: { temperature: 0, num_predict: maxTokens, ...(maxTokens > 2000 && { num_ctx: 8192 }) },
@@ -168,7 +168,7 @@ export function serverAI(env: NodeJS.ProcessEnv = process.env): StudyAI | undefi
         model: openAIModel, store: false, max_output_tokens: maxTokens,
         instructions, input: JSON.stringify(input),
         text: { format: { type: 'json_schema', name, strict: true, schema: format } },
-      }, timeoutMs === null ? undefined : { timeout: timeoutMs });
+      }, { timeout: timeoutMs });
       if (response.status === 'incomplete') throw new IncompleteAIResponse();
       return JSON.parse(response.output_text) as unknown;
     },

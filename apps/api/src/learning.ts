@@ -129,11 +129,9 @@ export class Learning {
     const existing = await this.db.get<{ classroom_id: string }>(lookup, sessionId, key);
     if (existing) return this.detail(sessionId, existing.classroom_id);
     const id = randomUUID();
-    const generated = await this.courseGeneration(async (ai) => {
+    const subject = await this.courseGeneration(async (ai) => {
       await this.reserveGeneration(sessionId);
-      const subject = await generateRoadmap(ai, id, input);
-      const { lesson, plan } = await writeLesson(ai, input, subject, subject.roadmap[0]);
-      return { subject: { ...subject, lessons: [lesson] }, plan };
+      return generateRoadmap(ai, id, input);
     });
 
     const classroomId = await this.db.transaction(async (tx) => {
@@ -142,8 +140,7 @@ export class Learning {
       if (concurrent) return concurrent.classroom_id;
       await this.insertClassroom(sessionId, id, id, input, true, tx);
       await tx.run('INSERT INTO custom_subjects (classroom_id, session_id, topic_key, payload) VALUES (?, ?, ?, ?)',
-        id, sessionId, key, JSON.stringify(generated.subject));
-      await this.savePlan(id, generated.plan, tx);
+        id, sessionId, key, JSON.stringify(subject));
       return id;
     });
     return this.detail(sessionId, classroomId);
@@ -152,7 +149,9 @@ export class Learning {
   async addCustom(sessionId: string, id: string) {
     await this.db.transaction(async (tx) => {
       const row = await this.classroom(sessionId, id, tx);
-      if ((await this.subject(row, tx)).source !== null) throw new BadRequestException('Only custom courses can be added from a draft.');
+      const subject = await this.subject(row, tx);
+      if (subject.source !== null) throw new BadRequestException('Only custom courses can be added from a draft.');
+      if (row.draft && !subject.lessons.length) throw new ConflictException('Generate the first lesson before adding this course.');
       await tx.run('UPDATE classrooms SET draft = 0, created_at = ? WHERE id = ? AND session_id = ? AND draft = 1',
         this.clock().toISOString(), id, sessionId);
     });
@@ -241,10 +240,11 @@ export class Learning {
   }
 
   async unlockBatch(sessionId: string, id: string, lessonId: string) {
-    const row = await this.activeClassroom(sessionId, id);
+    const row = await this.activeClassroom(sessionId, id, this.db, true);
     const subject = await this.subject(row);
     if (subject.source !== null || !subject.roadmap) throw new NotFoundException('Lesson not found.');
     if (subject.lessons.some(({ id }) => id === lessonId)) return this.detail(sessionId, id);
+    if (row.draft && subject.lessons.length) throw new ConflictException('Add this course to your classroom first.');
     const topic = subject.roadmap[subject.lessons.length];
     if (topic?.id !== lessonId || !(await this.summary(row, subject)).nextBatchReady) {
       throw new ConflictException('Complete the current lesson to unlock the next one.');
@@ -300,11 +300,11 @@ export class Learning {
     }
   }
 
-  private async saveCourseUpdate({ id, session_id: sessionId, goal, daily_minutes: dailyMinutes }: ClassroomRow, original: CustomSubject,
+  private async saveCourseUpdate({ id, session_id: sessionId, goal, daily_minutes: dailyMinutes, draft }: ClassroomRow, original: CustomSubject,
     generate: (input: CustomCourseInput) => Promise<CourseUpdate>, resetQuiz: boolean) {
     const generated = await generate(this.courseInput(original, goal, dailyMinutes));
     await this.db.transaction(async (tx) => {
-      const current = await this.activeClassroom(sessionId, id, tx);
+      const current = await this.activeClassroom(sessionId, id, tx, Boolean(draft));
       if (current.goal !== goal || current.daily_minutes !== dailyMinutes) {
         throw new ConflictException('Your study settings changed. Try again to use the new settings.');
       }
@@ -356,8 +356,8 @@ export class Learning {
     return row;
   }
 
-  private async activeClassroom(sessionId: string, id: string, db: DatabaseSession = this.db) {
-    const row = await this.savedClassroom(sessionId, id, db);
+  private async activeClassroom(sessionId: string, id: string, db: DatabaseSession = this.db, allowDraft = false) {
+    const row = await (allowDraft ? this.classroom(sessionId, id, db) : this.savedClassroom(sessionId, id, db));
     if (row.archived) throw new ConflictException('Restore this classroom to continue studying.');
     return row;
   }
@@ -407,7 +407,7 @@ export class Learning {
     const summary = await this.summary(row, subject);
     const saved = await this.db.get('SELECT payload FROM study_plans WHERE classroom_id = ?', id);
     const plan = typeof saved?.payload === 'string' ? JSON.parse(saved.payload) as StudyPlan : null;
-    const focusId = summary.nextLessonId ?? subject.lessons[0].id;
+    const focusId = summary.nextLessonId ?? subject.lessons[0]?.id;
     const modules = subject.source === null ? subject.modules ?? null : null;
     const roadmap = subject.source === null ? subject.roadmap ?? null : null;
     const lessons: CourseLesson[] = subject.lessons;
@@ -433,7 +433,7 @@ export class Learning {
         lessonId, title: subject.lessons.find(({ id: lesson }) => lesson === lessonId)!.title,
         question: { text: question.text, choices: question.choices },
       })),
-      plan: plan?.steps[0]?.lessonId === focusId && plan.steps.every(({ lessonId }) => lessonUnlocked(lessonId, summary)) ? plan : null,
+      plan: plan && plan.steps[0]?.lessonId === focusId && plan.steps.every(({ lessonId }) => lessonUnlocked(lessonId, summary)) ? plan : null,
     };
   }
 

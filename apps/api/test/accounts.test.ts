@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import type { Delivery, Mailer } from '../src/mail';
 import { Reminders } from '../src/reminders';
@@ -144,6 +144,31 @@ it('rejects superseded and expired reset links', async () => {
   now += 30 * 60_000;
   await reset(1).expect(400);
   await client.post('/api/auth/signin').send(credentials).expect(200);
+});
+
+it('registers password reset delivery as background work and lets the learner retry a failed send', async () => {
+  const pending = Promise.withResolvers<void>();
+  const background: Promise<void>[] = [];
+  const send = vi.fn<(message: Delivery) => Promise<void>>()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(undefined);
+  app = await createApp({
+    quiet: true, databasePath: ':memory:', mailer: { baseUrl: new URL('https://studieberry.example.test'), send },
+    waitUntil: (work) => { background.push(work); },
+  });
+  const client = request(app.getHttpServer());
+  await client.post('/api/auth/signup').send(credentials).expect(201);
+  const reset = () => client.post('/api/auth/forgot-password').send({ email: credentials.email }).expect(202);
+  await reset();
+  expect(background).toHaveLength(1);
+  await reset();
+  expect(send).toHaveBeenCalledOnce();
+  pending.reject(new Error('SMTP rejected the send'));
+  await background[0];
+  await reset();
+  expect(background).toHaveLength(2);
+  await background[1];
+  expect(send).toHaveBeenCalledTimes(2);
 });
 
 it('verifies the account and delivers a scheduled current plan once, including after an SMTP retry', async () => {

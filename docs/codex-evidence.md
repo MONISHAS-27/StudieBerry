@@ -360,6 +360,14 @@ The user reported “it shows this app cannot be installed why” and asked to �
 
 On Node.js 24.22.3, type checks, the Vercel build, 48 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because no test database was configured. Chromium reported no installability errors in desktop and Android-emulated sessions against the packaged Vercel output. All three packaged icons decoded at their declared sizes.
 
+## Course generation timeout and hosted email
+
+The user reported a Vercel `FUNCTION_INVOCATION_TIMEOUT` while generating a course and asked to “Fix it, email also not sending check that too”. The roadmap is saved as a draft before the first lesson is generated in a separate request. AI attempts have a deadline, and retries share a budget below the deployed function limit. A failed first lesson preserves the draft for another attempt. [Course generation](../apps/api/src/custom-course.ts) · [Draft and lesson persistence](../apps/api/src/learning.ts)
+
+Vercel now tracks password-reset delivery through `waitUntil`. A failed send clears the matching reset token for a retry, and SMTP failures log an error code and SMTP status without recording addresses, message contents, or credentials. Invalid email settings leave the rest of the production API available. [Vercel entry point](../apps/api/src/vercel.ts) · [SMTP transport](../apps/api/src/mail.ts)
+
+On Node.js 24, type checks, the Vercel build, 49 API tests, and all 11 Chromium scenarios passed. The local PostgreSQL migration test was skipped because no test database was configured. An additional mobile Chromium check used a stubbed NVIDIA response to save a roadmap, recover from a lesson timeout, and add the course. An SMTP capture server received verification, password-reset, and timed journal-reminder emails. A simulated SMTP `535` was logged as `EAUTH`, and a subsequent verification request succeeded. The production Gmail account and inbox were unavailable for this check.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
