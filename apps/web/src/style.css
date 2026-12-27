@@ -178,11 +178,26 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .forgot-password-link { justify-self: end; padding-block: 5px; }
 .field-hint { font-size: 13px; }
 .account-alternate { border-top: 1px solid var(--line); margin-top: 3px; padding-top: 12px; }
-.account-email { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-.account-email svg { flex-shrink: 0; color: var(--accent); }
-.account-verification { display: grid; gap: 8px; border-block: 1px solid var(--line); padding-block: 14px; }
-.account-verification .button { justify-self: start; }
+.account-page { display: grid; gap: clamp(14px, 2vw, 22px); max-width: 760px; margin: clamp(4px, 2vh, 18px) auto 0; }
+.account-page > .button { justify-self: start; }
+.account-details { min-width: 0; padding-inline: clamp(14px, 3vw, 26px); }
+.account-detail { display: grid; gap: 10px; padding-block: clamp(16px, 2.5vw, 24px); }
+.account-detail + .account-detail { border-top: 1px solid var(--line); }
+.account-detail > .button { justify-self: start; }
+.account-detail > p { font-size: 14px; }
+.account-detail-label { display: block; color: var(--muted); font-size: 13px; font-weight: 650; }
+.account-name-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.account-name-value, .account-email-value { margin: 4px 0 0; overflow-wrap: anywhere; line-height: 1.4; }
+.account-name-value { font-size: clamp(17px, 2.5vw, 21px); font-weight: 720; }
+.account-name-field { display: grid; gap: 4px; }
+.account-name-field input { width: 100%; min-width: 0; min-height: 42px; padding: 7px 9px; border: 1px solid var(--field-line); border-radius: 8px; background: white; }
+.account-name-actions { display: flex; align-self: end; gap: 6px; }
+.account-icon-button { width: 42px; padding: 0; }
+.account-email-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.account-email-value { font-size: clamp(14px, 2.5vw, 17px); }
+.account-verified { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; color: var(--sage-ink); background: var(--sage); font-size: 11px; font-weight: 650; line-height: 1.25; }
 .account-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.account-page > .account-footer .text-link { min-height: 42px; }
 .reminder-panel { margin-top: 18px; padding: 18px; }
 .reminder-email { overflow-wrap: anywhere; }
 .reminder-form { display: grid; gap: 12px; margin-top: 10px; }
@@ -508,8 +523,9 @@ input[type="radio"] { accent-color: var(--accent); }
 }
 @media (max-width: 900px) {
   .app-shell { grid-template-columns: minmax(0, 1fr); }
+  .app-shell:has(.account-page) { grid-template-rows: auto 1fr; }
   .sidebar { position: static; height: auto; gap: 10px; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .sidebar-toggle, .sidebar nav > a.account-link { display: none; }
+  .sidebar-toggle, .sidebar nav > a.account-link, .journal-nav-prefix { display: none; }
   .mobile-account-link { display: grid; }
   .sidebar nav { flex-direction: row; gap: 4px; }
   .sidebar nav > a:not(.button) { min-height: 36px; padding: 5px 8px; gap: 5px; }

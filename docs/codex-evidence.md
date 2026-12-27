@@ -330,6 +330,18 @@ The user requested, “in mobile screen response remove the sidebar close button
 
 On Node.js 24.22.3, a clean installation, type checks, the production build, 46 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check verified the icon and tabs at widths from 320 to 900 px and restored the desktop collapse preference at 901 px.
 
+## Mobile Journal tab and account layout
+
+The user requested that the mobile tab show “only journal remove study word in tab” and asked to improve the email formatting and the overall account page, including removing the book icon above Your account. On `577faee`, the account page groups the display name and email under Profile and gives Email verification its own section. The panels fit side by side where there is room and stack at narrow widths. The email uses smaller type and wraps long addresses within the profile card. [Account page](../apps/web/src/account.tsx) · [Navigation](../apps/web/src/main.tsx)
+
+On Node.js 24.22.3, a clean installation, type checks, the production build, 46 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check verified the mobile Journal tab, the account layout at 320, 390, and 1440 px, email wrapping, and email verification with a capture mailer.
+
+## Inline account editing and verification badge
+
+After reviewing the account mockups, the user asked to “show the verified badge with small font and in email address line dont add in the mail line and use verify icon not simple tick”, followed by “show verified in right end” and “ok implement”. The approved card has a display-name row with a pencil that opens inline editing. The email label shares its row with an 11 px Verified badge and seal at the far right. The address sits below on its own line. Unverified accounts can still request a verification email from the same card. [Account page](../apps/web/src/account.tsx) · [Browser scenario](../tests/learner.spec.ts)
+
+On Node.js 24.22.3, a clean installation, type checks, 46 API tests, the production build, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. An additional Chromium check followed a verification link captured locally and checked badge placement at 320, 390, and 1440 px, long email wrapping, and saving and canceling inline name changes.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
