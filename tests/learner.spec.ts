@@ -186,6 +186,7 @@ test('keeps the mobile tabs and account accessible with a collapsed desktop side
   await expect(close).toHaveCount(0);
   await expect(open).toHaveCount(0);
   await expect(navigation).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Journal', exact: true })).toBeVisible();
   await expect(navigation.getByRole('link', { name: 'sidebar-toggle', exact: true })).toHaveCount(0);
   const mobileAccount = page.getByRole('banner').getByRole('link', { name: 'Account', exact: true });
   await mobileAccount.click();
@@ -200,6 +201,7 @@ test('keeps the mobile tabs and account accessible with a collapsed desktop side
   await expect(mobileAccount).toHaveCount(0);
   await open.click();
   await expect(navigation.getByRole('link', { name: 'sidebar-toggle', exact: true })).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Study Journal', exact: true })).toBeVisible();
   await expect.poll(() => content.evaluate((element) => element.getBoundingClientRect().width)).toBe(expandedWidth);
 });
 
@@ -467,14 +469,26 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await expect(signup.getByRole('alert')).toHaveText('The passwords do not match.');
   await signup.getByLabel('Confirm password', { exact: true }).fill('test-password-2026');
   await signup.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
-  await expect(page.getByText('learner@example.com')).toBeVisible();
+  const account = page.getByRole('region', { name: 'Your account' });
+  await expect(account.getByText('learner@example.com', { exact: true })).toBeVisible();
+  await expect(account.getByText('Verified', { exact: true })).toHaveCount(0);
   const accountLink = header.getByRole('link', { name: 'Account', exact: true });
   await expect(accountLink).toHaveAttribute('href', '/account');
   await expect(navigation.getByRole('link', { name: 'Java Learner', exact: true })).toHaveCount(0);
-  await page.getByLabel('Display name', { exact: true }).fill('தமிழ் Learner');
-  await page.getByRole('button', { name: 'Save name', exact: true }).click();
-  await expect(page.getByText('Display name saved.', { exact: true })).toBeVisible();
+  const editName = account.getByRole('button', { name: 'Edit display name' });
+  const displayName = account.getByRole('textbox', { name: 'Display name', exact: true });
+  await expect(displayName).toHaveCount(0);
+  await editName.click();
+  await expect(displayName).toBeFocused();
+  await displayName.fill('Unsaved name');
+  await displayName.press('Escape');
+  await expect(account.getByText('Java Learner', { exact: true })).toBeVisible();
+  await expect(editName).toBeFocused();
+  await editName.click();
+  await displayName.fill('தமிழ் Learner');
+  await account.getByRole('button', { name: 'Save display name' }).click();
+  await expect(account.getByText('Display name saved.', { exact: true })).toBeVisible();
+  await expect(displayName).toHaveCount(0);
   await page.getByRole('button', { name: 'Sign out' }).click();
 
   const signin = page.getByRole('region', { name: 'Sign in to StudieBerry' });
@@ -500,7 +514,7 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await page.reload();
   await accountLink.click();
   await expect(page).toHaveURL(/\/account$/);
-  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('தமிழ் Learner');
+  await expect(account.getByText('தமிழ் Learner', { exact: true })).toBeVisible();
   expect((await page.request.post('/api/auth/signout', { data: {} })).status()).toBe(200);
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(signin).toBeVisible();

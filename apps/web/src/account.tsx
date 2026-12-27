@@ -1,5 +1,5 @@
-import { BookOpen, CircleCheck, Eye, EyeOff, Mail } from 'lucide-react';
-import { createContext, useContext, useEffect, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
+import { BadgeCheck, BookOpen, Check, CircleCheck, Eye, EyeOff, Mail, Pencil, X } from 'lucide-react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from './api';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
@@ -258,13 +258,31 @@ export function AccountPage() {
   const [error, setError] = useState('');
   const [nameDraft, setNameDraft] = useState<string>();
   const [nameFeedback, setNameFeedback] = useState<{ message: string; error?: boolean }>();
-  if (!auth.data) return <AccountCard title="Account">{auth.error ? <button className="button secondary" onClick={auth.retry}>Retry connection</button> : <p role="status">Loading…</p>}</AccountCard>;
+  const nameInput = useRef<HTMLInputElement>(null);
+  const editNameButton = useRef<HTMLButtonElement>(null);
+  const wasEditingName = useRef(false);
+  const editingName = nameDraft !== undefined;
+
+  useEffect(() => {
+    if (editingName) nameInput.current?.focus();
+    else if (wasEditingName.current) editNameButton.current?.focus();
+    wasEditingName.current = editingName;
+  }, [editingName]);
+
+  if (!auth.data) return <div className="account-page">{auth.error ? <button className="button secondary" onClick={auth.retry}>Retry connection</button> : <p role="status">Loading account…</p>}</div>;
   if (!auth.data.account) return <Navigate to="/signin" replace />;
   const { account, mailConfigured } = auth.data;
-  const displayName = nameDraft ?? account.displayName ?? '';
+  const displayName = nameDraft?.trim();
+  const canSaveName = !busy && !!displayName && displayName !== account.displayName;
+
+  function cancelNameEdit() {
+    setNameDraft(undefined);
+    setNameFeedback(undefined);
+  }
 
   async function saveDisplayName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canSaveName) return;
     setBusy(true);
     setNameFeedback(undefined);
     try {
@@ -296,32 +314,64 @@ export function AccountPage() {
     }
   }
 
-  return <AccountCard title="Your account">
-    <div className="account-email"><Mail size={18} aria-hidden="true" /><strong>{account.email}</strong></div>
-    <form className="account-form" onSubmit={saveDisplayName}>
-      <label htmlFor="profile-display-name">Display name</label>
-      <input id="profile-display-name" autoComplete="nickname" value={displayName} required
-        maxLength={displayNameMaxLength} disabled={busy} onChange={(event) => {
-          setNameDraft(event.target.value);
-          setNameFeedback(undefined);
-        }} />
-      <button className="button secondary" disabled={busy || !displayName.trim() || displayName.trim() === account.displayName}>Save name</button>
-      {nameFeedback && <p className={nameFeedback.error ? 'error' : 'success'}
-        role={nameFeedback.error ? 'alert' : 'status'}>{nameFeedback.message}</p>}
-    </form>
-    <div className="account-verification">
-      {account.emailVerified ? <p className="success"><CircleCheck size={18} aria-hidden="true" /> Email verified</p> : <>
-        <h2>Verify your email</h2>
-        <p>{mailConfigured ? 'Confirm your address to receive study-plan reminders.' : 'Email delivery must be configured on the StudieBerry server before verification is available.'}</p>
-        {mailConfigured && <button className="button primary" onClick={() => action('send-verification')} disabled={busy}>Send verification email</button>}
-      </>}
-      {status && !account.emailVerified && <p className="success" role="status">{status}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+  return <section className="account-page" aria-labelledby="account-heading">
+    <h1 id="account-heading">Your account</h1>
+    <div className="panel account-details">
+      <div className="account-detail">
+        {editingName ? <form className="account-name-row" onSubmit={saveDisplayName} onKeyDown={(event) => {
+          if (event.key === 'Escape' && !busy) cancelNameEdit();
+        }}>
+          <div className="account-name-field">
+            <label className="account-detail-label" htmlFor="profile-display-name">Display name</label>
+            <input ref={nameInput} id="profile-display-name" autoComplete="nickname" value={nameDraft} required
+              maxLength={displayNameMaxLength} readOnly={busy} onChange={(event) => {
+                setNameDraft(event.target.value);
+                setNameFeedback(undefined);
+              }} />
+          </div>
+          <div className="account-name-actions">
+            <button className="button primary account-icon-button" type="submit" aria-label="Save display name" disabled={!canSaveName}>
+              <Check size={18} aria-hidden="true" />
+            </button>
+            <button className="button secondary account-icon-button" type="button" aria-label="Cancel editing" onClick={cancelNameEdit} disabled={busy}>
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </form> : <div className="account-name-row">
+          <dl>
+            <dt className="account-detail-label">Display name</dt>
+            <dd className="account-name-value" dir="auto">{account.displayName ?? 'Not set'}</dd>
+          </dl>
+          <button ref={editNameButton} className="button secondary account-icon-button" type="button" aria-label="Edit display name"
+            disabled={busy} onClick={() => {
+              setNameDraft(account.displayName ?? '');
+              setNameFeedback(undefined);
+            }}>
+            <Pencil size={18} aria-hidden="true" />
+          </button>
+        </div>}
+        {nameFeedback && <p className={nameFeedback.error ? 'error' : 'success'}
+          role={nameFeedback.error ? 'alert' : 'status'}>{nameFeedback.message}</p>}
+      </div>
+      <div className="account-detail">
+        <dl>
+          <dt className="account-detail-label account-email-heading">Email address
+            {account.emailVerified && <span className="account-verified"><BadgeCheck size={13} aria-hidden="true" /> Verified</span>}
+          </dt>
+          <dd className="account-email-value" dir="ltr">{account.email}</dd>
+        </dl>
+        {!account.emailVerified && <>
+          {mailConfigured ? <button className="button secondary" type="button" onClick={() => action('send-verification')} disabled={busy}>Send verification email</button>
+            : <p>Email delivery is unavailable until SMTP is configured.</p>}
+          {status && <p className="success" role="status">{status}</p>}
+        </>}
+      </div>
     </div>
-    <div className="account-footer"><Link className="text-link" to="/">Learning dashboard</Link>
-      <button className="button secondary" onClick={() => action('signout')} disabled={busy}>Sign out</button>
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="account-footer"><Link className="text-link" to="/">Back to dashboard</Link>
+      <button className="text-link" type="button" onClick={() => action('signout')} disabled={busy}>Sign out</button>
     </div>
-  </AccountCard>;
+  </section>;
 }
 
 export function VerifyEmailPage() {

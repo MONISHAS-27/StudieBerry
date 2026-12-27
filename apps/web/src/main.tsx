@@ -70,7 +70,9 @@ function Shell({ children }: { children: ReactNode }) {
       <nav id="main-navigation" aria-label="Main navigation">
         {account && <NavLink to="/" end><LayoutDashboard size={18} aria-hidden="true" /> Dashboard</NavLink>}
         <NavLink to="/courses"><LibraryBig size={18} aria-hidden="true" /> Courses</NavLink>
-        {account && <NavLink to="/journal"><NotebookPen size={18} aria-hidden="true" /> Study Journal</NavLink>}
+        {account && <NavLink to="/journal"><NotebookPen size={18} aria-hidden="true" />
+          <span><span className="journal-nav-prefix">Study{' '}</span>Journal</span>
+        </NavLink>}
         <Link className="button primary sidebar-action" to="/courses"><Plus size={17} aria-hidden="true" /> New classroom</Link>
         {data && <NavLink className="account-link" to={accountPath} title={accountName}>
           <span className="account-icon"><UserRound size={18} aria-hidden="true" /></span>
