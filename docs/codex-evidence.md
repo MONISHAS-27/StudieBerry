@@ -318,6 +318,12 @@ The user asked to “remove learning dashboard and desc word and open study jour
 
 On Node.js 24.22.3, a clean installation, type checks, the production build, 46 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check verified the header removal, journal navigation, and layouts at 320, 390, and 1440 px.
 
+## Expandable catalog search
+
+The user asked, “add search icon beside add custom subject botton remove the **Search courses**  and box when i click search icon i will search there”. On `4debd12`, the course catalog now starts with a search icon beside Add custom subject. Opening it focuses the search field. Escape closes it and returns focus to the icon. The current query still filters the catalog and pre-fills the custom subject name when selected. [Course catalog](../apps/web/src/main.tsx)
+
+On Node.js 24.22.3, a clean installation, type checks, the production build, 46 API tests, and all 11 Chromium scenarios passed. The PostgreSQL migration test was skipped because the test database setting was empty. A separate Chromium check verified filtering, focus, and the search layout at 320, 390, and 1440 px.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

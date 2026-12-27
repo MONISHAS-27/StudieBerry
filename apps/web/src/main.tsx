@@ -4,7 +4,7 @@ import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, use
 import {
   Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
-  LibraryBig, ListChecks, Lock, NotebookPen, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Sparkles, Target, Terminal, Trash2, Trophy, UserRound,
+  LibraryBig, ListChecks, Lock, NotebookPen, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Sparkles, Target, Terminal, Trash2, Trophy, UserRound, X,
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type LessonReference, type QuizResult, type StudyPlan, type Subject } from './api';
 import { AccountPage, AuthProvider, ClassroomReminder, ForgotPasswordPage, ResetPasswordPage, SignInPage, useAuth, VerifyEmailPage } from './account';
@@ -234,6 +234,9 @@ function CoursesPage() {
   const [selected, setSelected] = useState<Subject | { initialTitle: string } | null>(null);
   const [category, setCategory] = useState('All courses');
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchId = useId();
+  const searchButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     isOpen.current = true;
     return () => { isOpen.current = false; };
@@ -251,6 +254,8 @@ function CoursesPage() {
   const categories = ['All courses', 'Programming', 'Web development', 'Quantitative skills', 'Exam preparation'];
   if (addedCourses.some(({ subject }) => subject.category === 'Custom subjects')) categories.push('Custom subjects');
   const query = search.trim().toLowerCase();
+  const SearchIcon = searchOpen ? X : Search;
+  const searchLabel = searchOpen ? 'Close course search' : 'Search courses';
   const otherCourses = (catalog.data ?? []).filter(({ id }) => !addedSubjectIds.has(id))
     .map((subject) => ({ subject, classroom: undefined }));
   const courses = [...addedCourses, ...otherCourses].filter(({ subject }) =>
@@ -270,10 +275,30 @@ function CoursesPage() {
   return <>
     <div className="page-heading dashboard-heading">
       <div><h1>Explore courses</h1><p>{aiAvailable ? 'Choose a subject or build a custom roadmap.' : 'Choose an example course or build a custom roadmap.'}</p></div>
-      <button className="button secondary" disabled={Boolean(selected && 'initialTitle' in selected)}
-        onClick={() => { setSelected({ initialTitle: search.trim().slice(0, 80) }); window.scrollTo(0, 0); }}>
-        <Plus size={16} /> Add custom subject
-      </button>
+      <div className="catalog-actions">
+        <button className="button secondary" disabled={Boolean(selected && 'initialTitle' in selected)}
+          onClick={() => {
+            setSelected({ initialTitle: search.trim().slice(0, 80) });
+            setSearchOpen(false);
+            window.scrollTo(0, 0);
+          }}>
+          <Plus size={16} aria-hidden="true" /> Add custom subject
+        </button>
+        <button className="button secondary catalog-search-toggle" type="button" ref={searchButton}
+          aria-label={searchLabel} title={!searchOpen && query ? 'Search courses (filter active)' : searchLabel}
+          aria-expanded={searchOpen} aria-controls={searchOpen ? searchId : undefined} data-filtered={Boolean(query)}
+          onClick={() => setSearchOpen(!searchOpen)}>
+          <SearchIcon size={19} aria-hidden="true" />
+        </button>
+        {searchOpen && <input className="catalog-search-input" type="search" id={searchId} aria-label="Search courses"
+          value={search} placeholder="Search by subject or topic" autoFocus onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            setSearchOpen(false);
+            searchButton.current?.focus();
+          }} />}
+      </div>
     </div>
     {selected && (('initialTitle' in selected || aiAvailable) && !auth.data?.account
       ? <div className="panel classroom-form">
@@ -285,10 +310,6 @@ function CoursesPage() {
           save={(settings) => create(selected.id, settings)} cancel={() => setSelected(null)} />
         : <ClassroomForm key="custom" initialTitle={selected.initialTitle} save={createCustom} cancel={() => setSelected(null)} />)}
     {!catalog.data || !classrooms.data ? <Notice error={catalog.error ?? classrooms.error} retry={() => { catalog.retry(); classrooms.retry(); }} /> : <>
-      <div className="catalog-search">
-        <label htmlFor="course-search">Search courses</label>
-        <input type="search" id="course-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by subject or topic" />
-      </div>
       <div className="filters" role="group" aria-label="Course categories">{categories.map((value) => <button key={value} className="filter" aria-pressed={value === category} onClick={() => setCategory(value)}>{value}</button>)}</div>
       {courses.length === 0 && <div className="panel empty-classrooms">
         <h3>No matching courses</h3>

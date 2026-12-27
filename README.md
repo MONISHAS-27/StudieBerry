@@ -27,7 +27,7 @@ To develop with live reload, run `npm run dev` from the project root. This start
 
 ## Manage classrooms
 
-Use **Search courses** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
+Use the search icon beside **Add custom subject** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
 For catalog subjects, sign in, select **Start course**, and choose **Generate classroom**. StudieBerry creates a roadmap and first lesson for your goal. Select **Add to classroom** when you’re ready to study. When the provider is unavailable or generation fails, StudieBerry opens the built-in example. You can also generate an AI classroom from a previously saved example without losing its progress.
 

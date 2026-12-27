@@ -11,8 +11,18 @@ test('prefills a custom subject from search and preserves the form when AI is un
   await page.goto('/courses');
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(navigation.getByRole('link', { name: 'custom-course', exact: true })).toHaveAttribute('href', '/account');
-  await page.getByRole('searchbox', { name: 'Search courses' }).fill('Digital photography');
+  const searchToggle = page.getByRole('button', { name: 'Search courses', exact: true });
+  const search = page.getByRole('searchbox', { name: 'Search courses' });
+  await expect(search).toHaveCount(0);
+  await searchToggle.click();
+  await expect(search).toBeFocused();
+  await search.fill('Digital photography');
   await expect(page.getByRole('heading', { name: 'No matching courses' })).toBeVisible();
+  await search.press('Escape');
+  await expect(search).toHaveCount(0);
+  await expect(searchToggle).toBeFocused();
+  await searchToggle.click();
+  await expect(search).toHaveValue('Digital photography');
   await page.getByRole('button', { name: 'Add custom subject' }).click();
   const form = page.getByRole('form', { name: 'Add custom subject' });
   await expect(form.getByLabel('Subject name')).toHaveValue('Digital photography');
@@ -190,6 +200,7 @@ test('finds a course and updates, archives, and restores a classroom on mobile',
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/courses');
   await page.getByRole('button', { name: 'Programming' }).click();
+  await page.getByRole('button', { name: 'Search courses', exact: true }).click();
   await page.getByRole('searchbox', { name: 'Search courses' }).fill('TNPSC');
   await expect(page.getByText('No matching courses')).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
