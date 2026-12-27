@@ -98,9 +98,25 @@ it('queues hosted reminders in India time and recovers, retries and deduplicates
     expect(messages).toHaveLength(2);
     expect(messages[1].subject).toBe('StudieBerry reminder for Java');
     await owner.put(classroom).send({ time: null }).expect(200);
-    now = new Date('2026-12-09T13:00:00Z');
+
+    enqueue.mockRejectedValueOnce(new Error('Queue temporarily unavailable'));
+    await owner.put(reminder).send({ time: '19:30' }).expect(503);
+    expect((await owner.get(diary).expect(200)).body[0]).toMatchObject({ reminderTime: '18:00', reminderSent: true });
+    expect((await owner.put(reminder).send({ time: '19:30' }).expect(200)).body[0])
+      .toMatchObject({ reminderTime: '19:30', reminderSent: false });
+    expect(enqueue).toHaveBeenLastCalledWith([Date.parse('2026-12-08T14:00:00Z')]);
     await wake();
     expect(messages).toHaveLength(2);
+    now = new Date('2026-12-08T14:00:00Z');
+    await wake();
+    await wake();
+    expect(messages).toHaveLength(3);
+    expect(messages[2].text).toContain('Read my journal reminder');
+    expect(messages[2].messageId).not.toBe(messages[0].messageId);
+
+    now = new Date('2026-12-09T13:00:00Z');
+    await wake();
+    expect(messages).toHaveLength(3);
 
     const futureDay = '/api/diary/2026-12-14';
     const later = await owner.post(futureDay).send({ note: 'A reminder later this week.' }).expect(201);

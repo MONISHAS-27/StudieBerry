@@ -402,6 +402,32 @@ test('unlocks journal reminders after verifying email in another tab', async ({ 
   await expect(diary.getByRole('article', { name: 'Saved note' })).toHaveText('Review my Java exercises.');
 });
 
+test('sets another reminder for the same journal note after delivery', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-27T13:30:00Z')); // 7:00 PM in India.
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    account: { id: 'repeat-account', email: 'repeat-reminder@example.test', displayName: null, emailVerified: true },
+    mailConfigured: true,
+  } }));
+  const entry = { id: 'repeat-note', note: 'Review my Java exercises.', reminderTime: '18:40', reminderSent: true };
+  await page.route('**/api/diary/2026-12-27', (route) => route.fulfill({ json: [entry] }));
+  await page.route('**/api/diary/2026-12-27/repeat-note/reminder', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ time: '19:30' });
+    return route.fulfill({ json: [{ ...entry, reminderTime: '19:30', reminderSent: false }] });
+  });
+
+  await page.goto('/journal');
+  await expect(page.getByText('Email reminder sent')).toBeVisible();
+  await page.getByRole('button', { name: 'Set another reminder' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set another reminder' });
+  await expect(dialog.getByRole('button', { name: 'Remove reminder' })).toHaveCount(0);
+  await dialog.getByRole('spinbutton', { name: 'Hour' }).fill('7');
+  await dialog.getByRole('spinbutton', { name: 'Minute' }).fill('30');
+  await dialog.getByRole('button', { name: 'PM', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save reminder' }).click();
+  await expect(page.getByText('Email reminder at 19:30 India time')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit reminder' })).toBeVisible();
+});
+
 test('opens the journal from the sidebar and saves formatted entries', async ({ page }) => {
   await createLearner(page, 'journal@example.com');
   await page.setViewportSize({ width: 1440, height: 900 });

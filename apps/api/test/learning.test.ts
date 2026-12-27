@@ -808,7 +808,7 @@ describe('custom subjects', () => {
       name: 'course_roadmap', input: { ...customInput, existingLessons: [] }, timeoutMs: 40_000,
     }));
     expect(generate).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      name: 'course_lesson', input: expect.objectContaining({ topic: course.roadmap[0] }), timeoutMs: 40_000,
+      name: 'course_lesson', input: expect.objectContaining({ topic: course.roadmap[0] }), timeoutMs: 85_000,
     }));
     const { body: duplicate } = await server.post('/api/classrooms/custom').set('Cookie', cookie)
       .send({ ...customInput, title: 'DIGITAL   Photography', goal: 'Change this goal' }).expect(201);

@@ -104,10 +104,11 @@ export class Reminders {
       if (!emailVerified) throw new ConflictException('Verify your email before scheduling reminders.');
       const { changes } = await tx.run(`
         INSERT INTO diary_reminders (note_id, reminder_time) VALUES (?, ?)
-        ON CONFLICT(note_id) DO UPDATE SET reminder_time = excluded.reminder_time, attempts = 0, lease_until = 0, retry_at = 0
-        WHERE diary_reminders.sent_at IS NULL AND diary_reminders.lease_until <= ?
+        ON CONFLICT(note_id) DO UPDATE SET reminder_time = excluded.reminder_time, sent_at = NULL,
+          attempts = 0, lease_until = 0, retry_at = 0
+        WHERE diary_reminders.lease_until <= ?
       `, noteId, time, stamp);
-      if (!changes) throw new ConflictException(deliveryStarted);
+      if (!changes) throw new ConflictException('This reminder is being sent. Try again shortly.');
       const due = indiaTimestamp(day, time);
       if (this.jobs && due - stamp <= 2 * dayMs) await this.enqueue([due]);
     });
@@ -184,7 +185,7 @@ export class Reminders {
     const claim = `
       UPDATE diary_reminders SET attempts = attempts + 1, lease_until = ?
       WHERE note_id = ? AND reminder_time <= ? AND sent_at IS NULL AND attempts < ? AND lease_until <= ? AND retry_at <= ?
-      RETURNING note_id
+      RETURNING reminder_time
     `;
     const entry = `
       SELECT diary_entries.note, accounts.email FROM diary_entries
@@ -198,12 +199,14 @@ export class Reminders {
       const stamp = attemptTime.getTime();
       const lease = stamp + claimDuration;
       const saved = await this.db.get(entry, id);
-      if (!saved || !await this.db.get(claim, lease, id, indiaTime.format(attemptTime), maxAttempts, stamp, stamp)) continue;
+      if (!saved) continue;
+      const claimed = await this.db.get<{ reminder_time: string }>(claim, lease, id, indiaTime.format(attemptTime), maxAttempts, stamp, stamp);
+      if (!claimed) continue;
       try {
         const subjectIndex = Number.parseInt(String(id).slice(0, 8), 16) % diaryReminderSubjects.length;
         await mailer.send({ to: String(saved.email), subject: diaryReminderSubjects[subjectIndex],
           text: `Hey, future me!\n\nHere's what I wanted you to remember.\n\n${saved.note}\n\n— Your past self\n\nSent by StudieBerry for your ${day} diary entry.`,
-          messageId: `<learnmate-diary-${id}@${mailer.baseUrl.hostname}>`,
+          messageId: `<learnmate-diary-${id}-${claimed.reminder_time.replace(':', '')}@${mailer.baseUrl.hostname}>`,
         });
         await this.db.run('UPDATE diary_reminders SET sent_at = ?, lease_until = 0 WHERE note_id = ? AND lease_until = ?', this.clock().getTime(), id, lease);
       } catch {

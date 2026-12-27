@@ -380,7 +380,7 @@ function LessonRoadmap({ classroom, unlock, busy, unlocking, batchError }: {
           <Sparkles size={16} /> {unlocking ? 'Writing the lesson…' : awaitingFirstLesson ? 'Generate first lesson' : 'Unlock next lesson'}
         </button>
         : <p><Lock size={16} aria-hidden="true" /> Finish your available lessons to unlock the next one.</p>}
-      {unlocking && <p role="status">Writing explanations, examples, and practice…</p>}
+      {unlocking && <p role="status">Writing explanations, examples, and practice. This can take up to two minutes.</p>}
       {batchError && <p className="error" role="alert">{batchError}</p>}
     </div>}
     {!classroom.draft && <div className="quiz-line">
