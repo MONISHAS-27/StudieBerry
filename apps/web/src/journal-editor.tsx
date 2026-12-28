@@ -1,5 +1,6 @@
 import Quill, { Delta } from 'quill';
 import 'quill/dist/quill.snow.css';
+import '@fontsource-variable/caveat';
 import { useEffect, useRef, type RefObject } from 'react';
 import type { DiaryFormat } from './api';
 
@@ -10,12 +11,13 @@ export interface JournalContent {
   format?: DiaryFormat;
 }
 
-export function JournalEditor({ content, onChange, editorRef, label, disabled }: {
+export function JournalEditor({ content, onChange, editorRef, label, disabled, placeholder = 'What did you learn today?' }: {
   content: JournalContent;
   onChange: (content: JournalContent) => void;
   editorRef: RefObject<HTMLDivElement | null>;
   label: string;
   disabled: boolean;
+  placeholder?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<Quill>(null);
@@ -27,7 +29,7 @@ export function JournalEditor({ content, onChange, editorRef, label, disabled }:
     if (!wrapper) return;
     const container = wrapper.appendChild(document.createElement('div'));
     const quill = new Quill(container, {
-      theme: 'snow', formats, placeholder: 'What did you learn today?',
+      theme: 'snow', formats, placeholder,
       modules: { toolbar: [['bold', 'italic', { list: 'bullet' }]] },
     });
     instance.current = quill;
@@ -64,7 +66,7 @@ export function JournalEditor({ content, onChange, editorRef, label, disabled }:
       editorRef.current = null;
       wrapper.replaceChildren();
     };
-  }, [editorRef]);
+  }, [editorRef, placeholder]);
 
   useEffect(() => {
     const quill = instance.current;

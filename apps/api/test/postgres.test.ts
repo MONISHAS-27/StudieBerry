@@ -59,7 +59,9 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     const trackingId = randomUUID();
     await learner.post('/api/tracking/start').send({ id: trackingId, activity: 'Read a book', intervalMinutes: 30 }).expect(201);
     now = new Date('2026-12-24T08:05:00Z');
-    await learner.post(`/api/tracking/rounds/${trackingId}/finish`).send({ note: 'Remembered the first chapter.' }).expect(200);
+    const recallNote = 'Remembered the first chapter.';
+    const recallFormat = [{ insert: recallNote, attributes: { italic: true } }, { insert: '\n' }];
+    await learner.post(`/api/tracking/rounds/${trackingId}/finish`).send({ note: recallNote, format: recallFormat }).expect(200);
     await app.close();
     app = undefined;
 
@@ -123,7 +125,7 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     expect(notes.body.map(({ id }: { id: string }) => id)).toEqual(noteIds);
     expect(notes.body[0]).toMatchObject({ title: 'Plan', reminderTime: '14:00' });
     const timesheet = await migrated.get('/api/tracking/days/2026-12-24').expect(200);
-    expect(timesheet.body.rounds).toMatchObject([{ id: trackingId, activity: 'Read a book', recallNote: 'Remembered the first chapter.' }]);
+    expect(timesheet.body.rounds).toMatchObject([{ id: trackingId, activity: 'Read a book', recallNote, recallFormat }]);
     await migrated.put(`${notePath}/${noteIds[0]}`).send({ note: 'Review Python variables today.' }).expect(200);
     await migrated.post(classroomPath + '/quiz-attempts').send({ answers: [1, 2, 0] }).expect(200);
     const dashboard = await migrated.get('/api/dashboard').expect(200);

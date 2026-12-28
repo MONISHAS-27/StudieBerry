@@ -396,6 +396,14 @@ The user reported `FUNCTION_INVOCATION_FAILED` from `/api/auth/me`. The Vercel p
 
 A detached function package served health, guest and signed-in account status, and tracking against PostgreSQL with the same Node flag. It also generated the public Web Push key through the dynamic import.
 
+## Timesheet timeline and recall notebook
+
+The user provided a timeline reference and asked to display tracked activity names with Idle before, after, and between them. The timesheet now shows a proportional midnight-to-midnight timeline in India time. Activities that cross midnight contribute only the time that falls on each date. A list below the timeline keeps short activity labels and times readable on small screens. [Timeline](../apps/web/src/journal-tracking.tsx) · [Day lookup](../apps/api/src/journal-tracking.ts)
+
+The recall dialog uses the Study Journal's Quill editor and notebook paper. The timesheet shows notebook pages for saved recall notes on the round's start date and omits blank notes. The new formatting column is optional for existing notes and SQLite imports. [Shared editor](../apps/web/src/journal-editor.tsx) · [Recall storage](../apps/api/src/journal-tracking.ts)
+
+Type checks, the Vercel build, all 52 API tests with PostgreSQL, and all 13 Chromium scenarios passed. Checks covered idle gaps, overnight tracking, formatted and blank recall notes, migration of older tracking records, and the timeline at a 320px viewport.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

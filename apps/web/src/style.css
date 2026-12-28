@@ -279,31 +279,60 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .journal-countdown { color: var(--accent-deep); font-size: 19px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .journal-tracking-feedback { margin-top: 6px; font-size: 13px; }
 .journal-tracking-dialog { width: min(440px, calc(100% - 28px)); }
+.journal-recall-dialog { width: min(560px, calc(100% - 28px)); }
 .tracking-form { display: grid; gap: 14px; }
 .tracking-form label { display: grid; gap: 5px; font-weight: 650; }
 .tracking-form label small { color: var(--muted); font-size: 13px; font-weight: 450; }
-.tracking-form input:not([type="checkbox"]), .tracking-form textarea {
+.tracking-form input:not([type="checkbox"]) {
   width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid var(--field-line); border-radius: 9px;
   background: white; font-weight: 450;
 }
-.tracking-form textarea { resize: vertical; }
 .tracking-form .tracking-notification-option { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .tracking-notification-option input { width: 17px; height: 17px; accent-color: var(--accent); }
-.journal-timesheet { max-width: 760px; }
+.journal-timesheet { max-width: 1360px; }
 .journal-timesheet > .text-link { margin-bottom: 14px; }
-.timesheet-total { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 12px; background: var(--surface-soft); }
-.timesheet-total strong { font-size: 20px; }
-.timesheet-rounds { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
-.timesheet-round { padding: 14px; overflow-wrap: anywhere; }
-.timesheet-round h2 { font-size: 17px; }
-.timesheet-round .section-heading { margin-bottom: 0; }
-.timesheet-round .section-heading > strong { white-space: nowrap; }
-.timesheet-recall { margin-top: 10px; padding: 10px; border-radius: 9px; background: var(--surface-soft); }
-.timesheet-recall p { white-space: pre-wrap; }
-.timesheet-round > .text-link { margin-top: 10px; }
+.timesheet-timeline { padding: clamp(12px, 2.5vw, 22px); }
+.timesheet-timeline > .section-heading { flex-wrap: wrap; gap: 8px; }
+.timesheet-timeline h2, .timesheet-notes h2 { font-size: 19px; }
+.timesheet-total { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.timesheet-total svg, .timesheet-total strong { color: var(--accent-deep); }
+.timesheet-chart { display: flex; align-items: end; gap: 12px; }
+.timesheet-day-marker { display: flex; align-items: center; gap: 7px; min-height: 34px; color: var(--muted); font-size: 12px; }
+.timesheet-day-marker strong { color: var(--ink); }
+.timesheet-chart-body { flex: 1; min-width: 0; }
+.timesheet-axis { display: flex; justify-content: space-between; margin-bottom: 5px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.timesheet-blocks { display: flex; min-height: 34px; overflow: hidden; border-radius: 20px; background: #f1edf0; }
+.timesheet-block {
+  flex: 0 0 auto; min-width: 0; overflow: hidden; border-radius: 20px; color: #fff;
+  background: var(--timeline-tone, #6e7584); font-size: 12px; font-weight: 700; line-height: 34px;
+}
+.timesheet-block span { display: block; padding-inline: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.timesheet-timeline [data-tone="0"] { --timeline-tone: #584fc0; }
+.timesheet-timeline [data-tone="1"] { --timeline-tone: #ae3a55; }
+.timesheet-timeline [data-tone="2"] { --timeline-tone: #276a73; }
+.timesheet-timeline [data-tone="3"] { --timeline-tone: #8b5716; }
+.timesheet-timeline [data-tone="4"] { --timeline-tone: #3454a1; }
+.timesheet-timeline [data-tone="5"] { --timeline-tone: #79336e; }
+.timesheet-activities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr)); gap: 9px 18px; margin-top: 15px; }
+.timesheet-activities li { min-width: 0; font-size: 13px; }
+.timesheet-activity-name { display: flex; align-items: baseline; gap: 7px; overflow-wrap: anywhere; }
+.timesheet-activity-name i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--timeline-tone); }
+.timesheet-activities li > span { margin-inline-start: 15px; color: var(--muted); font-size: 12px; }
+.timesheet-open-tracking { margin-top: 12px; }
+.timesheet-notes { margin-top: 24px; }
+.timesheet-notes ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; margin-top: 10px; }
+.timesheet-note-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 5px; }
+.timesheet-note-heading h3 { font-size: 14px; overflow-wrap: anywhere; }
+.timesheet-note-heading time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.timesheet-notes .diary-page-paper { min-height: calc(3 * var(--ruling)); }
+.tracking-form .recall-editor-label { color: var(--ink); font-weight: 650; }
+.recall-editor-label small { color: var(--muted); font-size: 13px; font-weight: 450; }
 @media (max-width: 520px) {
   .journal-toolbar { flex-wrap: wrap; }
   .journal-toolbar > .journal-tracking { margin-inline-start: 0; }
+  .timesheet-day-marker { flex-direction: column; align-items: start; justify-content: center; gap: 0; }
+  .timesheet-chart { gap: 8px; }
+  .timesheet-axis { font-size: 10px; }
 }
 .diary-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr); gap: 16px; align-items: start; }
 .diary-standalone .diary-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.58fr); gap: 16px; }
@@ -330,13 +359,15 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .diary-calendar-footer .button { min-height: 34px; padding: 5px 9px; }
 .diary-legend { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
 .diary-legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.diary-notes {
+:is(.diary-notes, .timesheet-notes, .recall-editor) {
   --ruling: 34px;
   --handwriting-baseline: 25px;
   --note-ink: #463339;
   --journal-rules: linear-gradient(to right, transparent 19px, #dca6a0 19px 20px, transparent 20px),
     repeating-linear-gradient(to bottom, transparent 0 var(--handwriting-baseline), #a4b4c070 var(--handwriting-baseline) calc(var(--handwriting-baseline) + 1px), transparent calc(var(--handwriting-baseline) + 1px) var(--ruling));
   --journal-paper: var(--journal-rules), linear-gradient(104deg, #f3e6d5, #fffaf0 10%, #fcf4e7 98%);
+}
+.diary-notes {
   min-width: 0;
   padding: 11px;
   border: 1px solid var(--line);

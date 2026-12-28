@@ -145,6 +145,10 @@ async function initializePostgres(pool: Pool) {
       await client.query(trackingSchema('postgres'));
       await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (3)');
     }
+    if (version < 4) {
+      await client.query('ALTER TABLE journal_tracking_rounds ADD COLUMN IF NOT EXISTS recall_format TEXT');
+      await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (4)');
+    }
   });
 }
 

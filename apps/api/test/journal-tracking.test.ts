@@ -2,6 +2,7 @@ import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { generateRequestDetails } from 'web-push';
@@ -38,21 +39,39 @@ it('tracks a general activity across restart and keeps recall notes optional and
     await api.post(`/api/tracking/rounds/${id}/finish`).set('Cookie', login).send({ nextId }).expect(409);
 
     await app.close();
+    const older = new DatabaseSync(options.databasePath);
+    older.exec('ALTER TABLE journal_tracking_rounds DROP COLUMN recall_format');
+    older.close();
     app = await createApp(options);
     now = new Date('2026-12-28T13:40:00Z');
     const resumed = request(app.getHttpServer());
     expect((await resumed.get('/api/tracking/active').set('Cookie', login).expect(200)).body.round).toEqual(opened.body.round);
     const finish = (roundId: string, input: object) => resumed.post(`/api/tracking/rounds/${roundId}/finish`).set('Cookie', login).send(input);
-    const continued = await finish(id, { nextId, note: 'Practice recalling the first chapter.' }).expect(200);
+    const note = 'Practice recalling the first chapter.';
+    const format = [{ insert: note, attributes: { bold: true } }, { insert: '\n' }];
+    await finish(id, { nextId, note: 'Does not match the formatting', format }).expect(400);
+    const continued = await finish(id, { nextId, note, format }).expect(200);
     expect(continued.body.round).toMatchObject({ id: nextId, activity: 'Read a book', startedAt: now.getTime() });
     expect((await finish(id, { nextId }).expect(200)).body.round).toEqual(continued.body.round);
     now = new Date('2026-12-28T13:45:00Z');
-    await finish(nextId, {}).expect(200).expect(({ body }) => expect(body.round).toBeNull());
+    await finish(nextId, { note: '  ', format: [{ insert: '  ', attributes: { italic: true } }, { insert: '\n' }] })
+      .expect(200).expect(({ body }) => expect(body.round).toBeNull());
     const { body } = await resumed.get('/api/tracking/days/2026-12-28').set('Cookie', login).expect(200);
     expect(body.rounds).toMatchObject([
-      { id, finishedAt: Date.parse('2026-12-28T13:30:00Z'), recallNote: 'Practice recalling the first chapter.' },
+      { id, finishedAt: Date.parse('2026-12-28T13:30:00Z'), recallNote: note, recallFormat: format },
       { id: nextId, finishedAt: now.getTime(), recallNote: null },
     ]);
+    expect(body.rounds[1].recallFormat).toBeUndefined();
+    expect(body.endAt - body.startAt).toBe(24 * 60 * 60_000);
+
+    now = new Date('2026-12-28T18:25:00Z'); // 23:55 in India.
+    const overnightId = randomUUID();
+    await resumed.post('/api/tracking/start').set('Cookie', login).send({ id: overnightId, intervalMinutes: 15 }).expect(201);
+    now = new Date('2026-12-28T18:40:00Z');
+    await finish(overnightId, { note: 'Finished after midnight' }).expect(200);
+    const overnight = await resumed.get('/api/tracking/days/2026-12-29').set('Cookie', login).expect(200);
+    expect(overnight.body.startAt).toBe(Date.parse('2026-12-28T18:30:00Z'));
+    expect(overnight.body.rounds).toMatchObject([{ id: overnightId, day: '2026-12-28' }]);
   } finally {
     await app.close();
     rmSync(temporary, { recursive: true, force: true });

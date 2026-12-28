@@ -44,6 +44,10 @@ export function openSqliteFile(path: string) {
     if (!diaryColumns.some(({ name }) => name === 'format')) {
       db.exec('ALTER TABLE diary_entries ADD COLUMN format TEXT');
     }
+    const trackingColumns = db.prepare('PRAGMA table_info(journal_tracking_rounds)').all();
+    if (!trackingColumns.some(({ name }) => name === 'recall_format')) {
+      db.exec('ALTER TABLE journal_tracking_rounds ADD COLUMN recall_format TEXT');
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
