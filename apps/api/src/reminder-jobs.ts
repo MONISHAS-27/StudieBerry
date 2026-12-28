@@ -3,6 +3,7 @@ import { Client, Receiver } from '@upstash/qstash';
 import type { Request } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { Reminders } from './reminders';
+import { JournalTracking } from './journal-tracking';
 
 export const REMINDER_JOBS = 'REMINDER_JOBS';
 const path = '/api/jobs/reminders';
@@ -44,12 +45,13 @@ export function qstashReminderJobs(origin: URL, env = process.env): ReminderJobs
 @Controller(path)
 export class ReminderJobsController {
   constructor(@Inject(Reminders) private readonly reminders: Reminders,
-    @Inject(REMINDER_JOBS) private readonly jobs: ReminderJobs) {}
+    @Inject(REMINDER_JOBS) private readonly jobs: ReminderJobs,
+    @Inject(JournalTracking) private readonly tracking: JournalTracking) {}
 
   @Get()
   async recover(@Req() req: Request) {
     if (!this.jobs.authorizeRecovery(req.get('authorization') ?? '')) throw new UnauthorizedException();
-    await this.reminders.runHosted(true);
+    await Promise.all([this.reminders.runHosted(true), this.tracking.sendDue()]);
     return { status: 'ok' };
   }
 
@@ -59,7 +61,7 @@ export class ReminderJobsController {
     if (!req.rawBody || !await this.jobs.authorizeWake(req.get('upstash-signature') ?? '', req.rawBody.toString('utf8'))) {
       throw new UnauthorizedException();
     }
-    await this.reminders.runHosted();
+    await Promise.all([this.reminders.runHosted(), this.tracking.sendDue()]);
     return { status: 'ok' };
   }
 }

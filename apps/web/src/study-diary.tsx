@@ -1,10 +1,11 @@
 import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plus, X } from 'lucide-react';
 import '@fontsource-variable/caveat';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from './account';
 import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary } from './api';
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
+import { JournalTracker } from './journal-tracking';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
 import { useData } from './use-data';
 
@@ -28,7 +29,11 @@ function noteCount(count: number) {
 
 export default function StudyDiary({ today = indiaDate.format(Date.now()), standalone = false }: { today?: string; standalone?: boolean }) {
   const { data: auth } = useAuth();
-  const [selectedDay, setSelectedDay] = useState(today);
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const requestedDay = standalone ? search.get('day') ?? '' : '';
+  const [selectedDay, setSelectedDay] = useState(() => /^\d{4}-\d{2}-\d{2}$/.test(requestedDay)
+    && Number.isFinite(calendarDate(requestedDay).getTime()) ? requestedDay : today);
   const [drafts, setDrafts] = useState<Record<string, { title?: string; content?: JournalContent } | undefined>>({});
   const [view, setView] = useState<NotebookView>({});
   const [reminder, setReminder] = useState<{ id: string; time: ReminderTime }>();
@@ -217,7 +222,10 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   }
 
   return <section className={`study-diary ${standalone ? 'diary-standalone' : 'panel'}`} id="study-diary" aria-labelledby="study-diary-heading">
-    <h2 id="study-diary-heading" className={standalone ? 'sr-only' : 'diary-heading'}>Study Journal</h2>
+    <div className="journal-toolbar">
+      <h2 id="study-diary-heading" className={standalone ? 'sr-only' : undefined}>Study Journal</h2>
+      {auth?.account && <JournalTracker />}
+    </div>
     <div className="diary-layout">
       <div className="diary-sidebar">
         <div className="diary-calendar">
@@ -237,7 +245,8 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
                 aria-label={[dayLabel.format(calendarDate(day)), isToday && 'today', monthData.data && noteCount(count)].filter(Boolean).join(', ')}
                 data-level={Math.min(count, 4)}
                 style={index === 0 ? { gridColumnStart: startColumn + 1 } : undefined}
-                onClick={() => select(day)} onKeyDown={moveDay} disabled={busy}>
+                onClick={() => select(day)} onDoubleClick={() => { if (auth?.account) navigate(`/journal/timesheet/${day}`); }}
+                onKeyDown={moveDay} disabled={busy}>
                 <span>{index + 1}</span>
                 {isToday && <small className="today-label" aria-hidden="true">Today</small>}
                 {!isToday && count > 0 && <small className="diary-count" aria-hidden="true">{count}</small>}
@@ -246,6 +255,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
           </div>
           <div className="diary-calendar-footer">
             <button className="button secondary" type="button" onClick={() => select(today)} disabled={busy}>Today</button>
+            {auth?.account && <Link className="button secondary" to={`/journal/timesheet/${selectedDay}`}>Timesheet</Link>}
             <span className="diary-legend"><i aria-hidden="true" /> Saved entries</span>
           </div>
           {monthData.error && <p className="error" role="alert">Calendar counts could not load. <button className="text-link" onClick={monthData.retry}>Retry</button></p>}

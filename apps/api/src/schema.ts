@@ -118,3 +118,42 @@ export function tableSchema(dialect: 'sqlite' | 'postgres') {
     );
   `;
 }
+
+export function trackingSchema(dialect: 'sqlite' | 'postgres') {
+  const timestamp = dialect === 'postgres' ? 'BIGINT' : 'INTEGER';
+  return `
+    CREATE TABLE IF NOT EXISTS journal_tracking_rounds (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES sessions(id),
+      day TEXT NOT NULL,
+      activity TEXT NOT NULL,
+      interval_minutes INTEGER NOT NULL CHECK (interval_minutes BETWEEN 1 AND 1440),
+      started_at ${timestamp} NOT NULL,
+      due_at ${timestamp} NOT NULL,
+      finished_at ${timestamp},
+      recall_note TEXT,
+      push_id TEXT,
+      push_attempts INTEGER NOT NULL DEFAULT 0,
+      push_after ${timestamp} NOT NULL DEFAULT 0,
+      push_sent_at ${timestamp}
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS journal_tracking_one_active ON journal_tracking_rounds(session_id) WHERE finished_at IS NULL;
+    CREATE INDEX IF NOT EXISTS journal_tracking_by_day ON journal_tracking_rounds(session_id, day, started_at);
+    CREATE INDEX IF NOT EXISTS journal_tracking_push_due ON journal_tracking_rounds(due_at)
+      WHERE finished_at IS NULL AND push_id IS NOT NULL AND push_sent_at IS NULL;
+    CREATE TABLE IF NOT EXISTS journal_push_keys (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      public_key TEXT NOT NULL,
+      private_key TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS journal_push_subscriptions (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES sessions(id),
+      login_hash TEXT NOT NULL REFERENCES auth_sessions(token_hash) ON DELETE CASCADE,
+      endpoint TEXT NOT NULL,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS journal_push_by_login ON journal_push_subscriptions(login_hash);
+  `;
+}

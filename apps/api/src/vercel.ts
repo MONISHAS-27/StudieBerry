@@ -18,11 +18,15 @@ async function initialize(databaseUrl: string) {
       console.warn('StudieBerry email is disabled because its SMTP settings are invalid. Check the production SMTP variables and APP_BASE_URL.');
     }
   }
+  const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const origin = production ? mailer?.baseUrl ?? URL.parse(process.env.APP_BASE_URL ?? '')
+    ?? (productionHost ? URL.parse(`https://${productionHost}`) : null) : null;
   const app = await createApp({
     databaseUrl,
     postgres: { maxConnections: 2, attachPool: attachDatabasePool },
     mailer,
-    reminderJobs: mailer ? qstashReminderJobs(mailer.baseUrl) : undefined,
+    reminderJobs: origin ? qstashReminderJobs(origin) : undefined,
+    trackingPushSubject: origin?.origin,
     hostedReminders: true,
     studyAI: serverAI(),
     trustProxy: true,

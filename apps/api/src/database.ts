@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { tableSchema } from './schema';
+import { tableSchema, trackingSchema } from './schema';
 
 export function openSqliteFile(path: string) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -12,6 +12,7 @@ export function openSqliteFile(path: string) {
     PRAGMA journal_mode = WAL;
 
     ${tableSchema('sqlite')}
+    ${trackingSchema('sqlite')}
 
     CREATE TRIGGER IF NOT EXISTS clear_plan_on_settings_change
     AFTER UPDATE OF goal, daily_minutes ON classrooms

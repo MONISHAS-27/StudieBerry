@@ -382,6 +382,14 @@ The user said “i should choose from the time picker” and approved the image 
 
 The Vercel build, type checks, 49 API tests, and all 12 Chromium scenarios passed locally. The PostgreSQL migration test was skipped locally because a test database was unavailable. A separate Android-emulated Chromium check swiped both wheels independently, confirmed selection alignment, and verified the AM/PM controls and the journal's future-time check.
 
+## General journal tracking and recall
+
+The user asked for tracking from Study Journal for any activity, with a configurable recall break, an optional recall note, and a daily timesheet opened by double-clicking the calendar date. The tracker saves one active round per account, uses the original deadline after reload, and starts the next round only when the learner saves and continues. The selected date also has a Timesheet link for touch and keyboard access. [Tracker and timesheet](../apps/web/src/journal-tracking.tsx) · [Tracking persistence](../apps/api/src/journal-tracking.ts)
+
+The hosted tracker reuses the signed QStash scheduler. With permission, the service worker displays a recall notification and opens the journal. A device subscription follows the signed-in browser session, and the push payload carries only a round identifier. [Push delivery](../apps/api/src/tracking-notifications.ts) · [Service worker](../apps/web/public/recall-worker.js)
+
+Type checks, the Vercel build, 51 local API tests, and all 12 Chromium scenarios passed. An Android-emulated Chromium run restored a running timer, displayed a simulated Web Push event through the real service worker, saved a recall note, continued, and opened the timesheet by tap and double-click. API checks covered ownership, concurrent delivery, restart, and sign-out. The hosted push provider and a physical phone still need an end-to-end delivery check.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

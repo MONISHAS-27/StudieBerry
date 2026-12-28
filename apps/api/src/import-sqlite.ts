@@ -11,6 +11,7 @@ const importColumns = {
   auth_limits: ['key', 'attempts', 'expires_at'],
   diary_entries: ['id', 'session_id', 'day', 'title', 'note', 'format', 'created_at'],
   diary_reminders: ['note_id', 'reminder_time', 'attempts', 'lease_until', 'retry_at', 'sent_at'],
+  journal_tracking_rounds: ['id', 'session_id', 'day', 'activity', 'interval_minutes', 'started_at', 'due_at', 'finished_at', 'recall_note'],
   classrooms: ['id', 'session_id', 'subject_id', 'goal', 'daily_minutes', 'created_at', 'draft'],
   custom_subjects: ['classroom_id', 'session_id', 'topic_key', 'payload'],
   archived_classrooms: ['classroom_id'],

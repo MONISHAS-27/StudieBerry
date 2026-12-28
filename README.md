@@ -55,6 +55,14 @@ Open **Study Journal** from the sidebar or write a quick entry on the dashboard.
 
 For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 
+### Journal tracking and recall
+
+Choose **Start tracking** in Study Journal, enter a recall interval in minutes, and optionally name the activity. At the end of the round, open Recall and add a note if you wish. **Save & continue** starts another round with the same interval. **Finish session** records the time without starting another round.
+
+Double-click a date or select it and choose **Timesheet** to see the rounds and recall notes for that date. A round is listed on the India date it started. Tracked time stops at the recall deadline until you start another round.
+
+On the deployed app, allow phone notifications when starting a round to receive a recall alert while away from the journal. The existing QStash configuration schedules those alerts. Notification permission and a supported browser are required, while the journal timer and timesheets also work without notifications.
+
 ## Accounts and email reminders
 
 The dashboard opens after you sign in. To get started, select **Create an account** on the sign-in page. Creating an account keeps the classrooms and diary from your current guest session. Sign in to the same StudieBerry server from another browser to open that account's work. You can sign out from **Account**.
