@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Pool, type PoolClient } from 'pg';
 import type { SQLInputValue } from 'node:sqlite';
 import { openSqliteFile } from './database';
-import { tableSchema } from './schema';
+import { tableSchema, trackingSchema } from './schema';
 
 type Row = Record<string, unknown>;
 type Values = SQLInputValue[];
@@ -140,6 +140,10 @@ async function initializePostgres(pool: Pool) {
       // SQLite INTEGER PRIMARY KEY values are signed 64-bit integers.
       await client.query('ALTER TABLE quiz_attempts ALTER COLUMN id TYPE BIGINT');
       await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (2)');
+    }
+    if (version < 3) {
+      await client.query(trackingSchema('postgres'));
+      await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (3)');
     }
   });
 }

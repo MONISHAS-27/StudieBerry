@@ -15,6 +15,7 @@ import './style.css';
 
 const Activity = lazy(() => import('./activity'));
 const StudyDiary = lazy(() => import('./study-diary'));
+const JournalTimesheet = lazy(() => import('./journal-tracking').then(({ JournalTimesheet }) => ({ default: JournalTimesheet })));
 const QuizResults = lazy(() => import('./dashboard-analytics'));
 const CourseFlowchart = lazy(() => import('./course-flowchart'));
 const sidebarPreference = 'studieberry.sidebarCollapsed';
@@ -181,6 +182,13 @@ function JournalRoute() {
       <StudyDiary standalone />
     </Suspense>
   </>;
+}
+
+function TimesheetRoute() {
+  const { data, error, retry } = useAuth();
+  if (!data) return <Notice error={error} retry={retry} />;
+  if (!data.account) return <Navigate to="/signin" replace />;
+  return <Suspense fallback={<Notice />}><JournalTimesheet /></Suspense>;
 }
 
 type ClassroomSettings = Pick<Classroom, 'goal' | 'dailyMinutes'>;
@@ -778,6 +786,7 @@ function App() {
   return <Shell><Routes key={data?.account?.id ?? 'guest'}>
     <Route path="/" element={<DashboardRoute />} />
     <Route path="/journal" element={<JournalRoute />} />
+    <Route path="/journal/timesheet/:day" element={<TimesheetRoute />} />
     <Route path="/courses" element={<CoursesPage />} />
     <Route path="/classrooms/:id" element={<ClassroomPage />} />
     <Route path="/classrooms/:id/lessons/:lessonId" element={<LessonPage />} />

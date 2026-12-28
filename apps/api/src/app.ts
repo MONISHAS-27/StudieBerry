@@ -18,6 +18,8 @@ import type { Mailer } from './mail';
 import { createPlanner, type Planner } from './planner';
 import { Reminders } from './reminders';
 import { REMINDER_JOBS, ReminderJobsController, type ReminderJobs } from './reminder-jobs';
+import { JournalTracking } from './journal-tracking';
+import { TrackingNotifications, type TrackingPushSender } from './tracking-notifications';
 
 const SESSION_COOKIE = 'learnmate_session';
 const settingsInput = z.object({
@@ -65,6 +67,15 @@ const verificationInput = z.object({ token: z.string().regex(tokenPattern) });
 const resetRequestInput = z.object({ email: emailInput });
 const resetPasswordInput = verificationInput.extend({ password: newPasswordInput });
 const reminderInput = z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable() });
+const trackingStartInput = z.object({
+  id: z.uuid(), activity: z.string().trim().max(120).default(''), intervalMinutes: z.number().int().min(1).max(1440),
+  pushId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+});
+const trackingFinishInput = z.object({ note: z.string().trim().max(4000).default(''), nextId: z.uuid().optional() });
+const trackingPushInput = z.object({
+  endpoint: z.string().max(2048).pipe(z.url()),
+  keys: z.object({ p256dh: z.string().regex(/^[\w-]{87}$/), auth: z.string().regex(/^[\w-]{22}$/) }),
+});
 
 function requestCookie(req: Request, name: string) {
   const prefix = `${name}=`;
@@ -354,10 +365,55 @@ class AccountController {
   }
 }
 
+@Controller('api/tracking')
+class TrackingController {
+  constructor(@Inject(JournalTracking) private tracking: JournalTracking, @Inject(Accounts) private accounts: Accounts) {}
+
+  @Get('active')
+  async active(@Req() req: Request) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.tracking.active(account.session_id);
+  }
+
+  @Get('days/:day')
+  async day(@Req() req: Request, @Param('day') day: string) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.tracking.day(account.session_id, validate(diaryDayInput, day));
+  }
+
+  @Post('start')
+  async start(@Req() req: Request, @Body() body: unknown) {
+    const login = requestCookie(req, AUTH_COOKIE);
+    const account = await this.accounts.require(login);
+    return this.tracking.start(account.session_id, login!, validate(trackingStartInput, body));
+  }
+
+  @Post('rounds/:id/finish')
+  @HttpCode(200)
+  async finish(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.tracking.finish(account.session_id, validate(z.uuid(), id), validate(trackingFinishInput, body));
+  }
+
+  @Get('push')
+  async push(@Req() req: Request) {
+    await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    return this.tracking.notifications.publicKey();
+  }
+
+  @Put('push')
+  async registerPush(@Req() req: Request, @Body() body: unknown) {
+    const login = requestCookie(req, AUTH_COOKIE);
+    const account = await this.accounts.require(login);
+    return this.tracking.notifications.register(account.session_id, login!, validate(trackingPushInput, body));
+  }
+}
+
 export async function createApp(options: {
   databasePath?: string; databaseUrl?: string; planner?: Planner; clock?: () => Date; webRoot?: string; quiet?: boolean;
   mailer?: Mailer; scheduleReminders?: boolean; studyAI?: StudyAI; trustProxy?: boolean;
   reminderJobs?: ReminderJobs; hostedReminders?: boolean; postgres?: PostgresOptions; waitUntil?: (work: Promise<void>) => void;
+  trackingPushSubject?: string; trackingPushSender?: TrackingPushSender;
 } = {}) {
   const databaseUrl = options.databaseUrl ?? (options.databasePath === undefined ? process.env.DATABASE_URL : undefined);
   const db = databaseUrl ? await openPostgres(databaseUrl, options.postgres)
@@ -365,12 +421,15 @@ export async function createApp(options: {
   const learning = new Learning(db, options.planner ?? createPlanner(options.studyAI), options.clock, options.studyAI);
   const accounts = new Accounts(db, learning, options.mailer, options.clock, options.waitUntil);
   const reminders = new Reminders(db, learning, options.mailer, options.clock, options.reminderJobs, options.hostedReminders);
+  const notifications = new TrackingNotifications(db, options.reminderJobs, options.trackingPushSubject, options.trackingPushSender);
+  const tracking = new JournalTracking(db, notifications, options.clock);
   @Module({
-    controllers: [LearningController, AccountController, ...(options.reminderJobs ? [ReminderJobsController] : [])],
+    controllers: [LearningController, AccountController, TrackingController, ...(options.reminderJobs ? [ReminderJobsController] : [])],
     providers: [
       { provide: Learning, useValue: learning },
       { provide: Accounts, useValue: accounts },
       { provide: Reminders, useValue: reminders },
+      { provide: JournalTracking, useValue: tracking },
       ...(options.reminderJobs ? [{ provide: REMINDER_JOBS, useValue: options.reminderJobs }] : []),
       { provide: 'DB_LIFECYCLE', useValue: { async onApplicationShutdown() { await reminders.close(); await db.close(); } } },
     ],
@@ -402,7 +461,7 @@ export async function createApp(options: {
   if (webRoot && existsSync(join(webRoot, 'index.html'))) {
     app.use(express.static(webRoot, { index: false, redirect: false }));
     app.use((req: Request, res: Response, next: () => void) => {
-      if (req.method === 'GET' && /^\/(?:$|(?:courses|journal|signin|signup|account|verify-email|forgot-password|reset-password)\/?$|classrooms\/[^/.]+(?:\/(?:quiz|lessons\/[^/.]+))?\/?$)/.test(req.path)) {
+      if (req.method === 'GET' && /^\/(?:$|(?:courses|journal|signin|signup|account|verify-email|forgot-password|reset-password)\/?$|journal\/timesheet\/[^/.]+\/?$|classrooms\/[^/.]+(?:\/(?:quiz|lessons\/[^/.]+))?\/?$)/.test(req.path)) {
         res.sendFile(join(webRoot, 'index.html'));
         return;
       }

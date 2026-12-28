@@ -27,6 +27,7 @@ async function main() {
       { src: '^/$', dest: '/index.html' },
       { handle: 'filesystem' },
       { src: '^/(?:courses|journal|signin|signup|account|verify-email|forgot-password|reset-password)/?$', dest: '/index.html' },
+      { src: '^/journal/timesheet/[^/.]+/?$', dest: '/index.html' },
       { src: '^/classrooms/[^/.]+(?:/(?:quiz|lessons/[^/.]+))?/?$', dest: '/index.html' },
     ],
     crons: [{ path: '/api/jobs/reminders', schedule: '0 16 * * *' }],

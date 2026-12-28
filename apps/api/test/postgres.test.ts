@@ -56,6 +56,10 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     await learner.put(classroomPath + '/lessons/python-1/completion').send({}).expect(200);
     await learner.post(classroomPath + '/quiz-attempts').send({ answers: [1, 2, 0] }).expect(200);
     const plan = await learner.post(classroomPath + '/study-plan').send({}).expect(200);
+    const trackingId = randomUUID();
+    await learner.post('/api/tracking/start').send({ id: trackingId, activity: 'Read a book', intervalMinutes: 30 }).expect(201);
+    now = new Date('2026-12-24T08:05:00Z');
+    await learner.post(`/api/tracking/rounds/${trackingId}/finish`).send({ note: 'Remembered the first chapter.' }).expect(200);
     await app.close();
     app = undefined;
 
@@ -79,7 +83,8 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     const original = await openPostgres(databaseUrl.href);
     try {
       await original.run('ALTER TABLE quiz_attempts ALTER COLUMN id TYPE INTEGER');
-      await original.run('DELETE FROM studieberry_schema_migrations WHERE version = 2');
+      await original.run('DROP TABLE journal_tracking_rounds, journal_push_keys, journal_push_subscriptions');
+      await original.run('DELETE FROM studieberry_schema_migrations WHERE version >= 2');
     } finally {
       await original.close();
     }
@@ -97,7 +102,8 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
       }
 
       expect(await importSqlite(databasePath, destination)).toMatchObject({
-        accounts: 1, classrooms: 1, diary_entries: 2, diary_reminders: 1, completions: 1, quiz_attempts: 1, study_reminders: 1,
+        accounts: 1, classrooms: 1, diary_entries: 2, diary_reminders: 1, journal_tracking_rounds: 1,
+        completions: 1, quiz_attempts: 1, study_reminders: 1,
       });
       expect(await destination.get('SELECT COUNT(*) AS count FROM auth_limits WHERE expires_at = 0')).toEqual({ count: '251' });
       expect(await destination.get('SELECT id::text AS id FROM quiz_attempts')).toEqual({ id: String(lastAttemptId) });
@@ -116,6 +122,8 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     const notes = await migrated.get(notePath).expect(200);
     expect(notes.body.map(({ id }: { id: string }) => id)).toEqual(noteIds);
     expect(notes.body[0]).toMatchObject({ title: 'Plan', reminderTime: '14:00' });
+    const timesheet = await migrated.get('/api/tracking/days/2026-12-24').expect(200);
+    expect(timesheet.body.rounds).toMatchObject([{ id: trackingId, activity: 'Read a book', recallNote: 'Remembered the first chapter.' }]);
     await migrated.put(`${notePath}/${noteIds[0]}`).send({ note: 'Review Python variables today.' }).expect(200);
     await migrated.post(classroomPath + '/quiz-attempts').send({ answers: [1, 2, 0] }).expect(200);
     const dashboard = await migrated.get('/api/dashboard').expect(200);

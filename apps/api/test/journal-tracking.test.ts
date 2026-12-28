@@ -1,0 +1,110 @@
+import { createECDH, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import request from 'supertest';
+import { expect, it, vi } from 'vitest';
+import { generateRequestDetails } from 'web-push';
+import { createApp } from '../src/app';
+import type { ReminderJobs } from '../src/reminder-jobs';
+import type { TrackingPushSender } from '../src/tracking-notifications';
+
+const signup = (email: string) => ({ email, password: 'test-password-2026' });
+
+it('tracks a general activity across restart and keeps recall notes optional and private', async () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'studieberry-tracking-'));
+  let now = new Date('2026-12-28T13:00:00Z');
+  const options = { databasePath: join(temporary, 'tracking.sqlite'), quiet: true, clock: () => now };
+  let app = await createApp(options);
+  try {
+    const api = request(app.getHttpServer());
+    const { headers } = await api.post('/api/auth/signup').send(signup('tracking@example.test')).expect(201);
+    const login = String(headers['set-cookie'][0]).split(';')[0];
+    const other = request.agent(app.getHttpServer());
+    await other.post('/api/auth/signup').send(signup('other@example.test')).expect(201);
+    await api.get('/api/tracking/active').expect(401);
+    const start = (id: string, intervalMinutes = 30) => api.post('/api/tracking/start').set('Cookie', login)
+      .send({ id, activity: 'Read a book', intervalMinutes });
+    const id = randomUUID();
+    await start(id, 0).expect(400);
+    const opened = await start(id).expect(201);
+    expect(opened.body.round).toMatchObject({ id, day: '2026-12-28', activity: 'Read a book', intervalMinutes: 30,
+      startedAt: now.getTime(), dueAt: now.getTime() + 30 * 60_000, finishedAt: null });
+    expect((await start(id).expect(201)).body.round).toEqual(opened.body.round);
+    await start(randomUUID()).expect(409);
+    await other.get('/api/tracking/days/2026-12-28').expect(200).expect(({ body }) => expect(body.rounds).toEqual([]));
+    await other.post(`/api/tracking/rounds/${id}/finish`).send({}).expect(404);
+    const nextId = randomUUID();
+    await api.post(`/api/tracking/rounds/${id}/finish`).set('Cookie', login).send({ nextId }).expect(409);
+
+    await app.close();
+    app = await createApp(options);
+    now = new Date('2026-12-28T13:40:00Z');
+    const resumed = request(app.getHttpServer());
+    expect((await resumed.get('/api/tracking/active').set('Cookie', login).expect(200)).body.round).toEqual(opened.body.round);
+    const finish = (roundId: string, input: object) => resumed.post(`/api/tracking/rounds/${roundId}/finish`).set('Cookie', login).send(input);
+    const continued = await finish(id, { nextId, note: 'Practice recalling the first chapter.' }).expect(200);
+    expect(continued.body.round).toMatchObject({ id: nextId, activity: 'Read a book', startedAt: now.getTime() });
+    expect((await finish(id, { nextId }).expect(200)).body.round).toEqual(continued.body.round);
+    now = new Date('2026-12-28T13:45:00Z');
+    await finish(nextId, {}).expect(200).expect(({ body }) => expect(body.round).toBeNull());
+    const { body } = await resumed.get('/api/tracking/days/2026-12-28').set('Cookie', login).expect(200);
+    expect(body.rounds).toMatchObject([
+      { id, finishedAt: Date.parse('2026-12-28T13:30:00Z'), recallNote: 'Practice recalling the first chapter.' },
+      { id: nextId, finishedAt: now.getTime(), recallNote: null },
+    ]);
+  } finally {
+    await app.close();
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+it('queues and sends one recall push per round and stops notifying signed-out devices', async () => {
+  let now = new Date('2026-12-28T13:00:00Z');
+  const jobs: ReminderJobs = {
+    enqueue: vi.fn<ReminderJobs['enqueue']>().mockResolvedValue(undefined),
+    authorizeWake: async (signature, body) => signature === 'signed' && body === '{}',
+    authorizeRecovery: () => false,
+  };
+  const send = vi.fn<TrackingPushSender>(async (subscription, payload, options) => {
+    const prepared = generateRequestDetails(subscription, payload, options);
+    expect(prepared.headers['Content-Encoding']).toBe('aes128gcm');
+  });
+  const app = await createApp({ databasePath: ':memory:', clock: () => now, quiet: true,
+    reminderJobs: jobs, hostedReminders: true, trackingPushSubject: 'https://studieberry.example.test', trackingPushSender: send });
+  try {
+    const owner = request.agent(app.getHttpServer());
+    const api = request(app.getHttpServer());
+    await owner.post('/api/auth/signup').send(signup('recall@example.test')).expect(201);
+    const { body: keys } = await owner.get('/api/tracking/push').expect(200);
+    expect(Object.keys(keys)).toEqual(['publicKey']);
+    const client = createECDH('prime256v1');
+    const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-recall-endpoint',
+      keys: { p256dh: client.generateKeys().toString('base64url'), auth: randomBytes(16).toString('base64url') } };
+    await owner.put('/api/tracking/push').send({ ...subscription, endpoint: 'https://127.0.0.1' }).expect(400);
+    const device = await owner.put('/api/tracking/push').send(subscription).expect(200);
+    const id = randomUUID();
+    const started = await owner.post('/api/tracking/start').send({ id, intervalMinutes: 30, pushId: device.body.id }).expect(201);
+    expect(started.body.notificationScheduled).toBe(true);
+    const due = Date.parse('2026-12-28T13:30:00Z');
+    expect(jobs.enqueue).toHaveBeenLastCalledWith([due]);
+    const wake = () => api.post('/api/jobs/reminders').set('Upstash-Signature', 'signed').send({}).expect(200);
+    await wake();
+    expect(send).not.toHaveBeenCalled();
+    now = new Date(due);
+    await api.post('/api/jobs/reminders').send({}).expect(401);
+    await Promise.all([wake(), wake()]);
+    expect(send).toHaveBeenCalledExactlyOnceWith(subscription, JSON.stringify({ roundId: id }), expect.objectContaining({
+      vapidDetails: expect.objectContaining({ publicKey: keys.publicKey }),
+    }));
+
+    const next = await owner.post(`/api/tracking/rounds/${id}/finish`).send({ nextId: randomUUID() }).expect(200);
+    expect(next.body.notificationScheduled).toBe(true);
+    await owner.post('/api/auth/signout').send({}).expect(200);
+    now = new Date(next.body.round.dueAt);
+    await wake();
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    await app.close();
+  }
+});
