@@ -1,4 +1,5 @@
 const { nodeFileTrace } = require('@vercel/nft');
+const { execFileSync } = require('node:child_process');
 const { copyFile, cp, mkdir, rm, writeFile } = require('node:fs/promises');
 const { dirname, join, resolve } = require('node:path');
 
@@ -17,6 +18,10 @@ async function main() {
     await mkdir(dirname(destination), { recursive: true });
     await copyFile(join(root, file), destination);
   }
+  // Exercise the function entry point with native CommonJS-to-ESM require disabled.
+  execFileSync(process.execPath, ['--no-experimental-require-module', '-e', 'require(process.argv[1])', join(fn, handler)], {
+    cwd: fn, stdio: 'inherit',
+  });
   await writeFile(join(fn, '.vc-config.json'), JSON.stringify({
     runtime: 'nodejs24.x', handler, launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 120,
   }, null, 2));

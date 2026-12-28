@@ -1,6 +1,6 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { generateVAPIDKeys, sendNotification, type PushSubscription, type SendResult, type WebPushError } from 'web-push';
+import type { PushSubscription, SendResult, WebPushError, sendNotification } from 'web-push';
 import type { Database } from './persistence';
 import type { ReminderJobs } from './reminder-jobs';
 
@@ -22,7 +22,7 @@ function allowedEndpoint(endpoint: string) {
 
 export class TrackingNotifications {
   constructor(private db: Database, private jobs?: ReminderJobs, private subject?: string,
-    private send: TrackingPushSender = sendNotification) {}
+    private send?: TrackingPushSender) {}
 
   get available() { return Boolean(this.jobs && this.subject); }
 
@@ -30,6 +30,8 @@ export class TrackingNotifications {
     const lookup = 'SELECT public_key, private_key FROM journal_push_keys WHERE id = 1';
     const stored = await this.db.get<StoredKeys>(lookup);
     if (stored) return stored;
+    // The Vercel handler is CommonJS and web-push is an ES module.
+    const { generateVAPIDKeys } = await import('web-push');
     const { publicKey, privateKey } = generateVAPIDKeys();
     await this.db.run('INSERT INTO journal_push_keys (id, public_key, private_key) VALUES (1, ?, ?) ON CONFLICT(id) DO NOTHING', publicKey, privateKey);
     return (await this.db.get<StoredKeys>(lookup))!;
@@ -84,6 +86,7 @@ export class TrackingNotifications {
     if (!recipients.length) return;
     const keys = await this.keys();
     const subject = this.subject;
+    const send = this.send ?? (await import('web-push')).sendNotification;
     await Promise.all(recipients.map(async ({ round_id, push_id, login_hash, endpoint, p256dh, auth }) => {
       const { changes } = await this.db.run(`
         UPDATE journal_tracking_rounds SET push_attempts = push_attempts + 1, push_after = ?
@@ -91,7 +94,7 @@ export class TrackingNotifications {
       `, now + retryMs, round_id, now);
       if (!changes) return;
       try {
-        await this.send({ endpoint, keys: { p256dh, auth } }, JSON.stringify({ roundId: round_id }), {
+        await send({ endpoint, keys: { p256dh, auth } }, JSON.stringify({ roundId: round_id }), {
           TTL: 900, timeout: 8000, vapidDetails: { subject, publicKey: keys.public_key, privateKey: keys.private_key },
         });
         await this.db.run('UPDATE journal_tracking_rounds SET push_sent_at = ? WHERE id = ?', now, round_id);
