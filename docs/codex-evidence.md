@@ -390,6 +390,12 @@ The hosted tracker reuses the signed QStash scheduler. With permission, the serv
 
 Type checks, the Vercel build, 51 local API tests, and all 12 Chromium scenarios passed. An Android-emulated Chromium run restored a running timer, displayed a simulated Web Push event through the real service worker, saved a recall note, continued, and opened the timesheet by tap and double-click. API checks covered ownership, concurrent delivery, restart, and sign-out. The hosted push provider and a physical phone still need an end-to-end delivery check.
 
+## Vercel API startup fix
+
+The user reported `FUNCTION_INVOCATION_FAILED` from `/api/auth/me`. The Vercel package reproduced a startup failure when Node's synchronous CommonJS loading of ES modules was disabled. Web Push now loads through a native dynamic import when notifications need it. The Vercel build checks the packaged API entry point with synchronous ES module loading disabled. [Web Push import](../apps/api/src/tracking-notifications.ts) · [Build check](../scripts/build-vercel.cjs)
+
+A detached function package served health, guest and signed-in account status, and tracking against PostgreSQL with the same Node flag. It also generated the public Web Push key through the dynamic import.
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
