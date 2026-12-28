@@ -59,7 +59,7 @@ For a saved note dated today or later, choose **Set reminder** next to **Edit**,
 
 Choose **Start tracking** in Study Journal, enter a recall interval in minutes, and optionally name the activity. At the end of the round, open Recall and add a note if you wish. **Save & continue** starts another round with the same interval. **Finish session** records the time without starting another round.
 
-Double-click a date or select it and choose **Timesheet** to see the rounds and recall notes for that date. A round is listed on the India date it started. Tracked time stops at the recall deadline until you start another round.
+Double-click a date or select it and choose **Timesheet** to see a full India-time day, with named activities and idle gaps. An activity crossing midnight appears on both timelines. Recall notes appear as notebook pages on the date the round started, and only when you wrote something. In the recall dialog you can use the same bold, italic, and bullet controls as the Study Journal. Tracked time stops at the recall deadline until you start another round.
 
 On the deployed app, allow phone notifications when starting a round to receive a recall alert while away from the journal. The existing QStash configuration schedules those alerts. Notification permission and a supported browser are required, while the journal timer and timesheets also work without notifications.
 

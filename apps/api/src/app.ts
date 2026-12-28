@@ -52,11 +52,13 @@ const diaryFormatInput = z.array(z.object({
     list: z.enum(['bullet', 'ordered']).optional(),
   }).strict().optional(),
 }).strict()).min(1).max(4001);
+const formatMatchesNote = ({ note, format }: { note: string; format?: { insert: string }[] }) =>
+  !format || format.map(({ insert }) => insert).join('') === `${note}\n`;
 const diaryNoteInput = z.object({
   note: z.string().max(4000).refine((note) => note.trim().length > 0),
   title: z.string().trim().max(80).optional(),
   format: diaryFormatInput.optional(),
-}).refine(({ note, format }) => !format || format.map(({ insert }) => insert).join('') === `${note}\n`);
+}).refine(formatMatchesNote);
 const emailInput = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const credentialsInput = z.object({ email: emailInput, password: z.string().min(1).max(128) });
 const newPasswordInput = z.string().min(8).max(128);
@@ -71,7 +73,9 @@ const trackingStartInput = z.object({
   id: z.uuid(), activity: z.string().trim().max(120).default(''), intervalMinutes: z.number().int().min(1).max(1440),
   pushId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
-const trackingFinishInput = z.object({ note: z.string().trim().max(4000).default(''), nextId: z.uuid().optional() });
+const trackingFinishInput = z.object({
+  note: z.string().max(4000).default(''), format: diaryFormatInput.optional(), nextId: z.uuid().optional(),
+}).refine(formatMatchesNote);
 const trackingPushInput = z.object({
   endpoint: z.string().max(2048).pipe(z.url()),
   keys: z.object({ p256dh: z.string().regex(/^[\w-]{87}$/), auth: z.string().regex(/^[\w-]{22}$/) }),

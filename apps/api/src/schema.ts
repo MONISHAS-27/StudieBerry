@@ -132,6 +132,7 @@ export function trackingSchema(dialect: 'sqlite' | 'postgres') {
       due_at ${timestamp} NOT NULL,
       finished_at ${timestamp},
       recall_note TEXT,
+      recall_format TEXT,
       push_id TEXT,
       push_attempts INTEGER NOT NULL DEFAULT 0,
       push_after ${timestamp} NOT NULL DEFAULT 0,

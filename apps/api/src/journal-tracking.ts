@@ -4,11 +4,11 @@ import type { Database, DatabaseSession } from './persistence';
 import { TrackingNotifications } from './tracking-notifications';
 
 type RoundStart = { id: string; activity: string; intervalMinutes: number; pushId?: string };
-type RoundEnd = { note: string; nextId?: string };
+type RoundEnd = { note: string; format?: object[]; nextId?: string };
 type Row = {
   id: string; day: string; activity: string; interval_minutes: number;
   started_at: number | string; due_at: number | string; finished_at: number | string | null;
-  recall_note: string | null; push_id: string | null;
+  recall_note: string | null; recall_format: string | null; push_id: string | null;
 };
 
 function view(row: Row) {
@@ -16,6 +16,7 @@ function view(row: Row) {
     id: row.id, day: row.day, activity: row.activity, intervalMinutes: row.interval_minutes,
     startedAt: Number(row.started_at), dueAt: Number(row.due_at),
     finishedAt: row.finished_at === null ? null : Number(row.finished_at), recallNote: row.recall_note,
+    ...(row.recall_format ? { recallFormat: JSON.parse(row.recall_format) } : {}),
   };
 }
 
@@ -38,10 +39,15 @@ export class JournalTracking {
   }
 
   async day(sessionId: string, day: string) {
+    const startAt = Date.parse(`${day}T00:00:00+05:30`);
+    const endAt = startAt + 24 * 60 * 60_000;
+    const previousDay = indiaDay(new Date(startAt - 1));
     const rows = await this.db.all<Row>(`
-      SELECT * FROM journal_tracking_rounds WHERE session_id = ? AND day = ? ORDER BY started_at, id
-    `, sessionId, day);
-    return { rounds: rows.map(view), serverNow: this.clock().getTime() };
+      SELECT * FROM journal_tracking_rounds WHERE session_id = ?
+        AND (day = ? OR (day = ? AND COALESCE(finished_at, due_at) > ?))
+      ORDER BY started_at, id
+    `, sessionId, day, previousDay, startAt);
+    return { rounds: rows.map(view), startAt, endAt, serverNow: this.clock().getTime() };
   }
 
   private async lock(tx: DatabaseSession, sessionId: string) {
@@ -83,7 +89,9 @@ export class JournalTracking {
       const due = Number(row.due_at);
       if (input.nextId && now.getTime() < due) throw new ConflictException('Wait for this round to end before continuing.');
       const end = Math.max(Number(row.started_at), Math.min(now.getTime(), due));
-      await tx.run('UPDATE journal_tracking_rounds SET finished_at = ?, recall_note = ? WHERE id = ?', end, input.note || null, id);
+      const format = input.note.trim() && input.format ? JSON.stringify(input.format) : null;
+      const note = format ? input.note : input.note.trim() || null;
+      await tx.run('UPDATE journal_tracking_rounds SET finished_at = ?, recall_note = ?, recall_format = ? WHERE id = ?', end, note, format, id);
       if (!input.nextId) return;
       return this.insert(tx, sessionId, { id: input.nextId, activity: row.activity, intervalMinutes: row.interval_minutes }, now, row.push_id);
     });

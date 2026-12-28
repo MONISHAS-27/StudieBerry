@@ -1,5 +1,4 @@
 import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plus, X } from 'lucide-react';
-import '@fontsource-variable/caveat';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from './account';
