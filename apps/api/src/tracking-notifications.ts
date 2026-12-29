@@ -6,10 +6,18 @@ import type { ReminderJobs } from './reminder-jobs';
 
 type StoredKeys = { public_key: string; private_key: string };
 type Device = { push_id: string; login_hash: string; endpoint: string; p256dh: string; auth: string };
+type PendingPush = Device & { round_id: string; push_count: number; push_attempts: number };
 export type TrackingPushSender = (subscription: PushSubscription, payload: string, options: Parameters<typeof sendNotification>[2]) => Promise<SendResult | void>;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const retryMs = 60_000;
+const followUpMs = 5 * 60_000;
+const maxPushes = 3;
+const maxAttempts = 3;
 const messageLifetimeMs = 60 * 60_000;
+
+export function recallFollowUps(due: number) {
+  return [due + followUpMs, due + 2 * followUpMs];
+}
 
 function allowedEndpoint(endpoint: string) {
   const url = new URL(endpoint);
@@ -63,9 +71,13 @@ export class TrackingNotifications {
   }
 
   async schedule(pushId: string | null, due: number) {
-    if (!pushId || !this.jobs) return false;
+    return pushId ? this.enqueue([due, ...recallFollowUps(due)]) : false;
+  }
+
+  private async enqueue(times: number[]) {
+    if (!this.jobs) return false;
     try {
-      await this.jobs.enqueue([due]);
+      await this.jobs.enqueue(times);
       return true;
     } catch {
       console.warn('StudieBerry could not schedule a recall notification.');
@@ -75,29 +87,29 @@ export class TrackingNotifications {
 
   async sendDue(now: number) {
     if (!this.subject || !this.jobs) return;
-    const recipients = await this.db.all<Device & { round_id: string }>(`
-      SELECT r.id AS round_id, s.id AS push_id, s.login_hash, s.endpoint, s.p256dh, s.auth
+    const recipients = await this.db.all<PendingPush>(`
+      SELECT r.id AS round_id, r.push_count, r.push_attempts, s.id AS push_id, s.login_hash, s.endpoint, s.p256dh, s.auth
       FROM journal_tracking_rounds r JOIN journal_push_subscriptions s ON s.id = r.push_id AND s.session_id = r.session_id
       JOIN auth_sessions a ON a.token_hash = s.login_hash AND a.expires_at > ?
       WHERE r.finished_at IS NULL AND r.due_at <= ? AND r.due_at > ?
-        AND r.push_sent_at IS NULL AND r.push_attempts < 3 AND r.push_after <= ?
+        AND r.push_sent_at IS NULL AND r.push_count < ? AND r.push_attempts < ? AND r.push_after <= ?
       ORDER BY r.due_at LIMIT 20
-    `, now, now, now - messageLifetimeMs, now);
+    `, now, now, now - messageLifetimeMs, maxPushes, maxAttempts, now);
     if (!recipients.length) return;
     const keys = await this.keys();
     const subject = this.subject;
     const send = this.send ?? (await import('web-push')).sendNotification;
-    await Promise.all(recipients.map(async ({ round_id, push_id, login_hash, endpoint, p256dh, auth }) => {
+    const wakeTimes = await Promise.all(recipients.map(async ({ round_id, push_count, push_attempts, push_id, login_hash, endpoint, p256dh, auth }) => {
+      const retryAt = now + retryMs;
       const { changes } = await this.db.run(`
         UPDATE journal_tracking_rounds SET push_attempts = push_attempts + 1, push_after = ?
-        WHERE id = ? AND finished_at IS NULL AND push_sent_at IS NULL AND push_attempts < 3 AND push_after <= ?
-      `, now + retryMs, round_id, now);
+        WHERE id = ? AND finished_at IS NULL AND push_sent_at IS NULL AND push_count = ? AND push_attempts = ? AND push_after <= ?
+      `, retryAt, round_id, push_count, push_attempts, now);
       if (!changes) return;
       try {
         await send({ endpoint, keys: { p256dh, auth } }, JSON.stringify({ roundId: round_id }), {
-          TTL: 900, timeout: 8000, vapidDetails: { subject, publicKey: keys.public_key, privateKey: keys.private_key },
+          TTL: followUpMs / 1000, timeout: 8000, vapidDetails: { subject, publicKey: keys.public_key, privateKey: keys.private_key },
         });
-        await this.db.run('UPDATE journal_tracking_rounds SET push_sent_at = ? WHERE id = ?', now, round_id);
       } catch (error) {
         const status = (error as Partial<WebPushError> | null)?.statusCode;
         if (status === 404 || status === 410) {
@@ -105,10 +117,18 @@ export class TrackingNotifications {
           return;
         }
         console.warn('StudieBerry recall notification failed.', { status: Number.isInteger(status) ? status : undefined });
-        const round = await this.db.get<{ push_attempts: number }>('SELECT push_attempts FROM journal_tracking_rounds WHERE id = ? AND finished_at IS NULL', round_id);
-        if (round && round.push_attempts < 3) await this.schedule(push_id, now + retryMs);
+        return push_attempts + 1 < maxAttempts ? retryAt : undefined;
       }
+      const complete = push_count + 1 === maxPushes;
+      const nextAt = now + followUpMs;
+      const updated = await this.db.run(`
+        UPDATE journal_tracking_rounds SET push_count = push_count + 1, push_attempts = 0, push_after = ?, push_sent_at = ?
+        WHERE id = ? AND finished_at IS NULL AND push_sent_at IS NULL AND push_count = ? AND push_after = ?
+      `, nextAt, complete ? now : null, round_id, push_count, retryAt);
+      return !complete && updated.changes ? nextAt : undefined;
     }));
-    if (recipients.length === 20) await this.schedule(recipients[0].push_id, now + retryMs);
+    if (recipients.length === 20) wakeTimes.push(now + retryMs);
+    const times = wakeTimes.filter((time) => time !== undefined);
+    if (times.length) await this.enqueue(times);
   }
 }

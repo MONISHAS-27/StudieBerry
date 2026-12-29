@@ -135,6 +135,7 @@ export function trackingSchema(dialect: 'sqlite' | 'postgres') {
       recall_format TEXT,
       push_id TEXT,
       push_attempts INTEGER NOT NULL DEFAULT 0,
+      push_count INTEGER NOT NULL DEFAULT 0,
       push_after ${timestamp} NOT NULL DEFAULT 0,
       push_sent_at ${timestamp}
     );

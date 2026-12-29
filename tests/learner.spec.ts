@@ -517,6 +517,42 @@ test('shows tracked sessions and pages through the BerryTrack recall notebook', 
   await expect(page.getByText('Tracking saved to BerryTrack.')).toBeVisible();
 });
 
+test('prompts twice for an unanswered recall and keeps the draft', async ({ page }) => {
+  const dueAt = Date.parse('2026-12-28T13:30:00Z');
+  const fiveMinutes = 5 * 60_000;
+  const round = { id: 'reading', day: '2026-12-28', activity: 'Reading', intervalMinutes: 5,
+    startedAt: dueAt - fiveMinutes, dueAt, finishedAt: null, recallNote: null };
+  let activeRequests = 0;
+  await page.clock.install({ time: dueAt });
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    account: { id: 'recall-account', email: 'recall@example.test', displayName: null, emailVerified: true }, mailConfigured: true,
+  } }));
+  await page.route('**/api/tracking/active', (route) => {
+    activeRequests++;
+    return route.fulfill({ json: { round, serverNow: dueAt, recallFollowUps: [dueAt + fiveMinutes, dueAt + 2 * fiveMinutes],
+      pushAvailable: false, notificationScheduled: false } });
+  });
+
+  await page.goto('/journal');
+  const dialog = page.getByRole('dialog', { name: 'Time to recall' });
+  const editor = dialog.getByRole('textbox', { name: 'Recall notes (optional)' });
+  await expect(dialog).toBeVisible();
+  await editor.fill('Remember the first paragraph');
+  await page.clock.fastForward(fiveMinutes);
+  await expect(dialog.getByText('Recall reminder 1 of 2')).toBeVisible();
+  await expect(editor).toHaveText('Remember the first paragraph');
+  await dialog.getByRole('button', { name: 'Close tracking dialog' }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.clock.fastForward(fiveMinutes);
+  await expect(dialog.getByText('Recall reminder 2 of 2')).toBeVisible();
+  await expect(editor).toHaveText('Remember the first paragraph');
+  await dialog.getByRole('button', { name: 'Close tracking dialog' }).click();
+  await page.clock.fastForward(fiveMinutes);
+  await expect(dialog).toBeHidden();
+  expect(activeRequests).toBe(3);
+});
+
 test('opens the journal from the sidebar and saves formatted entries', async ({ page }) => {
   await createLearner(page, 'journal@example.com');
   await page.setViewportSize({ width: 1440, height: 900 });

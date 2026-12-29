@@ -412,6 +412,12 @@ The user then asked for a 12-hour display in India time. Session start times, re
 
 Type checks, the production build, 51 local tests, and all 13 Chromium scenarios passed. The PostgreSQL import test requires a test connection and was skipped in this run. The browser scenario checked journal navigation, a six-second session, formatted and plain notes, blank notes, page navigation by click and keyboard, an empty date, and layout at a 320px viewport. A separate Chromium check captured both pages with sample notes. [Browser scenario](../tests/learner.spec.ts)
 
+## BerryTrack recall follow-ups
+
+The user asked to repeat an unanswered recall twice at five-minute intervals. The journal follows up at five and ten minutes, keeps any draft note, and checks whether the round was answered on another device. The hosted scheduler queues the original alert and two follow-ups for opted-in devices. A database claim prevents overlapping jobs from sending the same alert. Saving and continuing or finishing the round cancels future alerts for that round. Based on `e5d5108`. [Recall scheduler](../apps/api/src/tracking-notifications.ts) · [Recall popup](../apps/web/src/journal-tracking.tsx)
+
+Type checks, the Vercel build, 52 local tests with PostgreSQL, and all 14 Chromium scenarios passed. Tests covered duplicate wakes, delivery retries, sign-out, reopening the popup, retaining a draft, and stopping after two follow-ups. A separate Chromium check delivered three simulated pushes to the production service worker and verified that each updated the same alert with re-alerting enabled. Live push provider delivery was not tested. [Scheduler test](../apps/api/test/journal-tracking.test.ts) · [Browser scenario](../tests/learner.spec.ts)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

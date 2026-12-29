@@ -40,7 +40,10 @@ it('tracks a general activity across restart and keeps recall notes optional and
 
     await app.close();
     const older = new DatabaseSync(options.databasePath);
-    older.exec('ALTER TABLE journal_tracking_rounds DROP COLUMN recall_format');
+    older.exec(`
+      ALTER TABLE journal_tracking_rounds DROP COLUMN recall_format;
+      ALTER TABLE journal_tracking_rounds DROP COLUMN push_count;
+    `);
     older.close();
     app = await createApp(options);
     now = new Date('2026-12-28T13:40:00Z');
@@ -78,7 +81,7 @@ it('tracks a general activity across restart and keeps recall notes optional and
   }
 });
 
-it('queues and sends one recall push per round and stops notifying signed-out devices', async () => {
+it('sends two five-minute recall follow-ups and stops on response or sign-out', async () => {
   let now = new Date('2026-12-28T13:00:00Z');
   const jobs: ReminderJobs = {
     enqueue: vi.fn<ReminderJobs['enqueue']>().mockResolvedValue(undefined),
@@ -106,7 +109,9 @@ it('queues and sends one recall push per round and stops notifying signed-out de
     const started = await owner.post('/api/tracking/start').send({ id, intervalMinutes: 30, pushId: device.body.id }).expect(201);
     expect(started.body.notificationScheduled).toBe(true);
     const due = Date.parse('2026-12-28T13:30:00Z');
-    expect(jobs.enqueue).toHaveBeenLastCalledWith([due]);
+    const fiveMinutes = 5 * 60_000;
+    expect(started.body.recallFollowUps).toEqual([due + fiveMinutes, due + 2 * fiveMinutes]);
+    expect(jobs.enqueue).toHaveBeenLastCalledWith([due, due + fiveMinutes, due + 2 * fiveMinutes]);
     const wake = () => api.post('/api/jobs/reminders').set('Upstash-Signature', 'signed').send({}).expect(200);
     await wake();
     expect(send).not.toHaveBeenCalled();
@@ -116,13 +121,46 @@ it('queues and sends one recall push per round and stops notifying signed-out de
     expect(send).toHaveBeenCalledExactlyOnceWith(subscription, JSON.stringify({ roundId: id }), expect.objectContaining({
       vapidDetails: expect.objectContaining({ publicKey: keys.publicKey }),
     }));
+    for (const repeat of [1, 2]) {
+      now = new Date(due + repeat * fiveMinutes - 1);
+      await wake();
+      expect(send).toHaveBeenCalledTimes(repeat);
+      now = new Date(due + repeat * fiveMinutes);
+      await Promise.all([wake(), wake()]);
+      expect(send).toHaveBeenCalledTimes(repeat + 1);
+      expect(send.mock.lastCall?.[1]).toEqual(JSON.stringify({ roundId: id }));
+    }
+    now = new Date(due + 3 * fiveMinutes);
+    await wake();
+    expect(send).toHaveBeenCalledTimes(3);
 
     const next = await owner.post(`/api/tracking/rounds/${id}/finish`).send({ nextId: randomUUID() }).expect(200);
     expect(next.body.notificationScheduled).toBe(true);
-    await owner.post('/api/auth/signout').send({}).expect(200);
-    now = new Date(next.body.round.dueAt);
+    const nextDue = next.body.round.dueAt as number;
+    now = new Date(nextDue);
+    send.mockRejectedValueOnce(Object.assign(new Error('Push service temporarily unavailable'), { statusCode: 503 }));
     await wake();
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(jobs.enqueue).toHaveBeenLastCalledWith([nextDue + 60_000]);
+    now = new Date(nextDue + 60_000);
+    await wake();
+    expect(send).toHaveBeenCalledTimes(5);
+    expect(jobs.enqueue).toHaveBeenLastCalledWith([nextDue + fiveMinutes + 60_000]);
+    now = new Date(nextDue + fiveMinutes);
+    await wake();
+    expect(send).toHaveBeenCalledTimes(5);
+
+    const third = await owner.post(`/api/tracking/rounds/${next.body.round.id}/finish`).send({ nextId: randomUUID() }).expect(200);
+    now = new Date(nextDue + fiveMinutes + 60_000);
+    await wake();
+    expect(send).toHaveBeenCalledTimes(5);
+    now = new Date(third.body.round.dueAt);
+    await wake();
+    expect(send).toHaveBeenCalledTimes(6);
+    await owner.post('/api/auth/signout').send({}).expect(200);
+    now = new Date(third.body.round.dueAt + fiveMinutes);
+    await wake();
+    expect(send).toHaveBeenCalledTimes(6);
   } finally {
     await app.close();
   }

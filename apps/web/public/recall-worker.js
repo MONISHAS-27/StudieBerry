@@ -7,6 +7,7 @@ self.addEventListener('push', (event) => {
     body: 'Recall what you did since you started this round. Tap to return to your journal.',
     icon: '/icons/studieberry-192.png',
     tag: `recall-${roundId}`,
+    renotify: true,
     data: { url },
   }));
 });

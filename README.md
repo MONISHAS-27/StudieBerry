@@ -61,7 +61,7 @@ Choose **Start tracking** in Study Journal, enter a recall interval in minutes, 
 
 Double-click a date or select it and choose **BerryTrack** to see your tracked sessions in India time. An activity crossing midnight appears on both dates. Saved recall notes appear in a notebook below the timeline on the date the round started. Use the arrows to turn one page per note. In the recall dialog you can use the same bold, italic, and bullet controls as the Study Journal. Tracked time stops at the recall deadline until you start another round.
 
-On the deployed app, allow phone notifications when starting a round to receive a recall alert while away from the journal. The existing QStash configuration schedules those alerts. Notification permission and a supported browser are required, while the journal timer and BerryTrack also work without notifications.
+An unanswered recall gets up to two follow-ups, five minutes apart. Saving and continuing or finishing the session stops further alerts for that round. On the deployed app, allow notifications when starting a round to receive the alerts while away from the journal. The existing QStash configuration schedules those alerts on supported browsers.
 
 ## Accounts and email reminders
 

@@ -1,7 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { indiaDay } from './database';
 import type { Database, DatabaseSession } from './persistence';
-import { TrackingNotifications } from './tracking-notifications';
+import { recallFollowUps, TrackingNotifications } from './tracking-notifications';
 
 type RoundStart = { id: string; activity: string; intervalMinutes: number; pushId?: string };
 type RoundEnd = { note: string; format?: object[]; nextId?: string };
@@ -30,6 +30,7 @@ export class JournalTracking {
   private status(row?: Row, notificationScheduled = false) {
     return {
       round: row ? view(row) : null, serverNow: this.clock().getTime(),
+      recallFollowUps: row ? recallFollowUps(Number(row.due_at)) : [],
       pushAvailable: this.notifications.available, notificationScheduled,
     };
   }

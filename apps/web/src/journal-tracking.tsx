@@ -11,7 +11,9 @@ type Round = {
   startedAt: number; dueAt: number; finishedAt: number | null; recallNote: string | null;
   recallFormat?: DiaryFormat;
 };
-type TrackingStatus = { round: Round | null; serverNow: number; pushAvailable: boolean; notificationScheduled: boolean };
+type TrackingStatus = {
+  round: Round | null; serverNow: number; recallFollowUps?: number[]; pushAvailable: boolean; notificationScheduled: boolean;
+};
 type DayTracking = { rounds: Round[]; serverNow: number; startAt: number; endAt: number };
 const indiaTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZone: 'Asia/Kolkata' });
 const indiaDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeZone: 'UTC' });
@@ -40,6 +42,7 @@ export function JournalTracker() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [followUp, setFollowUp] = useState<{ roundId: string; number: number }>();
   const [now, setNow] = useState(Date.now);
   const dialog = useRef<HTMLDialogElement>(null);
   const recallEditor = useRef<HTMLDivElement>(null);
@@ -48,6 +51,8 @@ export function JournalTracker() {
   const title = useId();
   const round = tracking.data?.round;
   const serverNow = tracking.data?.serverNow;
+  const followUps = tracking.data?.recallFollowUps;
+  const updateTracking = tracking.update;
   const offset = useMemo(() => serverNow === undefined ? 0 : serverNow - Date.now(), [serverNow]);
   const remaining = round ? Math.max(0, round.dueAt - now - offset) : 0;
   const due = Boolean(round && remaining === 0);
@@ -82,6 +87,36 @@ export function JournalTracker() {
   useEffect(() => {
     if (mode && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [mode]);
+
+  useEffect(() => {
+    if (!round || !followUps?.length || busy) return;
+    const interval = followUps[0] - round.dueAt;
+    let active = true;
+    const timers: number[] = [];
+    for (const [index, time] of followUps.entries()) {
+      const delay = time - (Date.now() + offset);
+      if (delay <= 0) continue;
+      timers.push(window.setTimeout(async () => {
+        if (document.hidden || Date.now() + offset >= time + interval) return;
+        // Another device may have answered while this journal was open.
+        const latest = await api<TrackingStatus>('/tracking/active').catch(() => undefined);
+        if (!active || document.hidden) return;
+        if (latest && latest.round?.id !== round.id) {
+          dialog.current?.close();
+          setRecall(emptyRecall);
+          updateTracking(latest);
+          return;
+        }
+        openedFor.current = round.id;
+        setFollowUp({ roundId: round.id, number: index + 1 });
+        setMode('recall');
+      }, delay));
+    }
+    return () => {
+      active = false;
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [round, followUps, offset, busy, updateTracking]);
 
   function openStart() {
     setMinutes('30');
@@ -169,12 +204,13 @@ export function JournalTracker() {
           <label><span>Recall break time <small>(minutes)</small></span><input type="number" inputMode="numeric" required min={1} max={1440}
             value={minutes} disabled={busy} onChange={(event) => setMinutes(event.target.value)} /></label>
           {canNotify ? <label className="tracking-notification-option"><input type="checkbox" checked={notify} disabled={busy}
-            onChange={(event) => setNotify(event.target.checked)} /> Send a phone notification at recall time</label>
+            onChange={(event) => setNotify(event.target.checked)} /> Send recall notifications on this device</label>
             : <p>Recall will appear in the journal. Phone notifications are unavailable here.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="reminder-actions"><button className="button primary" disabled={busy}>{busy ? 'Starting…' : 'Start'}</button>
             <button type="button" className="button secondary" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div>
         </form> : <form className="tracking-form" onSubmit={(event) => { event.preventDefault(); void finish(due); }}>
+          {followUp && followUp.roundId === round?.id && <p className="notice" role="alert">Recall reminder {followUp.number} of {followUps?.length}</p>}
           <p>What do you remember from the start of this round?</p>
           <div className="recall-editor"><p className="recall-editor-label">Recall notes <small>(optional)</small></p>
             <JournalEditor content={recall} onChange={setRecall} editorRef={recallEditor} label="Recall notes (optional)"
