@@ -1,5 +1,5 @@
 import { Pencil } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { api, type Lesson } from './api';
 import { useData } from './use-data';
 
@@ -90,8 +90,9 @@ function LessonText({ lesson, highlights }: { lesson: ReadableLesson; highlights
   </>;
 }
 
-function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path: string }) {
-  const saved = useData<LessonHighlight[]>(path);
+function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: string }) {
+  const saved = useData<LessonHighlight[]>(path ?? null);
+  const previewHelp = useId();
   const content = useRef<HTMLDivElement>(null);
   const previousSelections = useRef<SelectedHighlight[]>([]);
   const activeSelection = useRef<{ anchor: Node | null; offset: number; pieces: SelectedHighlight[] } | null>(null);
@@ -141,6 +142,7 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path: strin
   }
 
   async function saveHighlight() {
+    if (!path) return;
     setSaving(true);
     setError('');
     try {
@@ -156,14 +158,16 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path: strin
 
   return <>
     <div className="lesson-highlight-tools">
-      <button className="button secondary" aria-pressed={selecting} disabled={!saved.data || saving} onClick={() => {
-        setError('');
-        setStatus('');
-        if (selecting) endSelection();
-        else setSelecting(true);
-      }}>
+      <button type="button" className="button secondary" aria-pressed={selecting} disabled={!path || !saved.data || saving}
+        aria-describedby={path ? undefined : previewHelp} onClick={() => {
+          setError('');
+          setStatus('');
+          if (selecting) endSelection();
+          else setSelecting(true);
+        }}>
         <Pencil size={16} aria-hidden="true" /> Highlight
       </button>
+      {!path && <p className="highlight-instruction" id={previewHelp}>Add this course to your classroom to enable highlighting.</p>}
       {selecting && <>
         <button className="button primary" disabled={!pending.length || saving} onClick={saveHighlight}>
           {saving ? 'Saving…' : 'Save highlights'}
@@ -182,6 +186,5 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path: strin
 }
 
 export default function LessonHighlights({ lesson, path }: { lesson: ReadableLesson; path?: string }) {
-  return path ? <AnnotatedLesson key={path} lesson={lesson} path={path} />
-    : <div className="lesson-content"><LessonText lesson={lesson} highlights={[]} /></div>;
+  return <AnnotatedLesson key={path} lesson={lesson} path={path} />;
 }

@@ -404,6 +404,12 @@ The recall dialog uses the Study Journal's Quill editor and notebook paper. The 
 
 Type checks, the Vercel build, all 52 API tests with PostgreSQL, and all 13 Chromium scenarios passed. Checks covered idle gaps, overnight tracking, formatted and blank recall notes, migration of older tracking records, and the timeline at a 320px viewport.
 
+## Highlighting in lesson previews
+
+The user asked to show Highlight in generated lessons and enable it after adding the course to a classroom. Generated previews show the disabled control with instructions for enabling it. The existing highlight editor and storage are available after the course is added. Based on `004f021`. [Lesson highlight toolbar](../apps/web/src/lesson-highlights.tsx)
+
+Type checks, the production build, 51 local tests, and all 14 Chromium scenarios passed. The PostgreSQL import test was skipped because the run did not supply a test database. The new scenario used a lesson fixture at 320px, verified that previews made no highlight requests, and saved a highlight after adding the course. [Browser scenario](../tests/learner.spec.ts)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
