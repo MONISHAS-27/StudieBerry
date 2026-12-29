@@ -1,12 +1,20 @@
 import { Pencil } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useAuth } from './account';
 import { api, type Lesson } from './api';
+import { TourDialog, type TourStep } from './tour-dialog';
+import { setTourPreference, tourPreference } from './tour-state';
 import { useData } from './use-data';
 
 type ReadableLesson = Extract<Lesson, { locked: false }>;
 type LessonHighlight = { block: string; start: number; end: number; text: string };
 type SelectedHighlight = { highlight: LessonHighlight; range: Range };
 const draftHighlightName = 'lesson-highlight-draft';
+const highlightSteps: readonly TourStep[] = [
+  { title: 'Turn on Highlight', description: 'Choose Highlight in a lesson you’ve added to your classroom.', anchor: 'highlight-button' },
+  { title: 'Select lesson text', description: 'Drag over a passage, or press and hold on mobile. You can select several passages before saving.', anchor: 'highlight-text' },
+  { title: 'Save your highlights', description: 'Choose Save highlights when you’re done. Your saved highlights will be there when you reopen this lesson.', anchor: 'highlight-tools' },
+];
 
 function selectedHighlights(root: HTMLDivElement, range: Range): SelectedHighlight[] {
   if (!root.contains(range.commonAncestorContainer)) return [];
@@ -43,7 +51,7 @@ function HighlightedText({ block, text, highlights }: { block: string; text: str
     else ranges.push({ start, end });
   }
 
-  return <span data-highlight-block={block}>
+  return <span data-highlight-block={block} data-tour-anchor={block === 'explanation' ? 'highlight-text' : undefined}>
     {ranges.map(({ start, end }, index) => <Fragment key={start}>
       {text.slice(ranges[index - 1]?.end ?? 0, start)}
       <mark className="lesson-highlight">{text.slice(start, end)}</mark>
@@ -92,6 +100,7 @@ function LessonText({ lesson, highlights }: { lesson: ReadableLesson; highlights
 
 function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: string }) {
   const saved = useData<LessonHighlight[]>(path ?? null);
+  const accountId = useAuth().data?.account?.id;
   const previewHelp = useId();
   const content = useRef<HTMLDivElement>(null);
   const previousSelections = useRef<SelectedHighlight[]>([]);
@@ -101,6 +110,9 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const [tourIndex, setTourIndex] = useState<number>();
+  const [tipSeen, setTipSeen] = useState(false);
+  const showTip = accountId && !tipSeen && !tourPreference(accountId, 'highlight');
 
   useEffect(() => {
     if (!selecting) return;
@@ -141,6 +153,20 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
     if (selection?.anchorNode && content.current?.contains(selection.anchorNode)) selection.removeAllRanges();
   }
 
+  function beginSelection() {
+    if (accountId) setTourPreference(accountId, 'highlight');
+    setTipSeen(true);
+    setError('');
+    setStatus('');
+    setSelecting(true);
+  }
+
+  function closeHighlightTour() {
+    if (accountId) setTourPreference(accountId, 'highlight');
+    setTipSeen(true);
+    setTourIndex(undefined);
+  }
+
   async function saveHighlight() {
     if (!path) return;
     setSaving(true);
@@ -157,16 +183,21 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
   }
 
   return <>
-    <div className="lesson-highlight-tools">
+    <div className="lesson-highlight-tools" data-tour-anchor="highlight-tools">
       <button type="button" className="button secondary" aria-pressed={selecting} disabled={!path || !saved.data || saving}
-        aria-describedby={path ? undefined : previewHelp} onClick={() => {
-          setError('');
-          setStatus('');
-          if (selecting) endSelection();
-          else setSelecting(true);
+        data-tour-anchor="highlight-button" aria-describedby={path ? undefined : previewHelp}
+        onClick={() => {
+          if (selecting) {
+            endSelection();
+            setError('');
+          } else beginSelection();
         }}>
         <Pencil size={16} aria-hidden="true" /> Highlight
       </button>
+      {path && !selecting && <>
+        <button className="text-link highlight-tour-link" type="button" onClick={() => setTourIndex(0)}>Highlight tour</button>
+        {showTip && <p className="highlight-instruction">Learn how to mark passages and find them again in this lesson.</p>}
+      </>}
       {!path && <p className="highlight-instruction" id={previewHelp}>Add this course to your classroom to enable highlighting.</p>}
       {selecting && <>
         <button className="button primary" disabled={!pending.length || saving} onClick={saveHighlight}>
@@ -182,6 +213,11 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
       </p>}
     </div>
     <div className="lesson-content" ref={content}><LessonText lesson={lesson} highlights={saved.data ?? []} /></div>
+    {tourIndex !== undefined && <TourDialog label="Highlight tour" steps={highlightSteps} index={tourIndex}
+      finishLabel="Try highlighting" ready={Boolean(saved.data)} onStep={setTourIndex} onSkip={closeHighlightTour} onFinish={() => {
+        closeHighlightTour();
+        beginSelection();
+      }} />}
   </>;
 }
 

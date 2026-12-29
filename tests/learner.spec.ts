@@ -59,6 +59,7 @@ test('shows highlighting in a lesson preview and enables it after adding the cou
   const highlight = page.getByRole('button', { name: 'Highlight', exact: true });
   await expect(highlight).toBeVisible();
   await expect(highlight).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Highlight tour', exact: true })).toHaveCount(0);
   await expect(highlight).toHaveAccessibleDescription('Add this course to your classroom to enable highlighting.');
   await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -106,7 +107,16 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await expect(page.getByText('Built-in plan', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: /Variables and types/ }).click();
   await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible();
-  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.getByRole('button', { name: 'Highlight tour', exact: true }).click();
+  const highlightTour = page.getByRole('dialog', { name: 'Highlight tour' });
+  await expect(highlightTour.getByRole('heading', { name: 'Turn on Highlight' })).toBeVisible();
+  await expect(highlightTour).toHaveAttribute('data-anchored', '');
+  await highlightTour.getByRole('button', { name: 'Next' }).click();
+  await expect(highlightTour.getByRole('heading', { name: 'Select lesson text' })).toBeFocused();
+  await highlightTour.getByRole('button', { name: 'Next' }).click();
+  await expect(highlightTour.getByRole('heading', { name: 'Save your highlights' })).toBeVisible();
+  await highlightTour.getByRole('button', { name: 'Try highlighting' }).click();
+  await expect(highlightTour).toHaveCount(0);
   await page.locator('[data-highlight-block="explanation"]').evaluate((block) => {
     const node = block.firstChild!;
     const range = document.createRange();
@@ -447,6 +457,10 @@ test('unlocks journal reminders after verifying email in another tab', async ({ 
   await expect(reminderDialog.getByRole('button', { name: 'Save reminder' })).toBeEnabled();
   await reminderDialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(reminderDialog).toHaveCount(0);
+  const reminderTip = diary.getByText('Use Set reminder to get this note by email at a time you choose.');
+  await expect(reminderTip).toBeVisible();
+  await diary.getByRole('button', { name: 'Dismiss tip' }).click();
+  await expect(reminderTip).toHaveCount(0);
   await expect(diary.getByRole('article', { name: 'Saved note' })).toHaveText('Review my Java exercises.');
 });
 
@@ -713,7 +727,15 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await expect(signin.getByRole('alert')).toHaveText('The email or password is incorrect.');
   await signin.getByLabel('Password', { exact: true }).fill('test-password-2026');
   await signin.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const tour = page.getByRole('dialog', { name: 'StudieBerry app tour' });
+  await expect(tour.getByRole('heading', { name: 'My classrooms' })).toBeVisible();
+  const bottom = await tour.evaluate((element) => window.innerHeight - element.getBoundingClientRect().bottom);
+  expect(bottom).toBeLessThanOrEqual(16);
+  await tour.getByRole('button', { name: 'Skip tour' }).click();
+  await expect(tour).toHaveCount(0);
+  await page.reload();
   await expect(diary.getByText(note)).toBeVisible();
+  await expect(tour).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.getByRole('link', { name: 'Courses', exact: true }).click();
@@ -722,6 +744,23 @@ test('requires sign-in for the dashboard and preserves guest notes on sign-up', 
   await accountLink.click();
   await expect(page).toHaveURL(/\/account$/);
   await expect(account.getByText('தமிழ் Learner', { exact: true })).toBeVisible();
+  await account.getByRole('link', { name: 'Replay app tour' }).click();
+  await expect(tour.getByRole('heading', { name: 'My classrooms' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour.getByRole('heading', { name: 'Courses' })).toBeVisible();
+  await expect(page).toHaveURL(/\/courses$/);
+  await tour.getByRole('button', { name: 'Back' }).click();
+  await expect(tour.getByRole('heading', { name: 'My classrooms' })).toBeVisible();
+  for (const title of ['Courses', 'Study Journal', 'Start tracking', 'BerryTrack']) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+    await expect(tour.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  }
+  await expect(tour.getByRole('status')).toHaveText('Step 5 of 5');
+  await tour.getByRole('button', { name: 'Try tracking' }).click();
+  const trackingSetup = page.getByRole('dialog', { name: 'Start tracking' });
+  await expect(trackingSetup.getByLabel('Recall break time')).toHaveValue('30');
+  await expect(page.getByRole('timer', { name: 'Time until recall' })).toHaveCount(0);
+  await trackingSetup.getByRole('button', { name: 'Cancel' }).click();
   expect((await page.request.post('/api/auth/signout', { data: {} })).status()).toBe(200);
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(signin).toBeVisible();

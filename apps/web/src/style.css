@@ -575,6 +575,7 @@ textarea { min-height: 80px; resize: vertical; }
 .lesson-highlight-tools [aria-pressed="true"] { background: #fff4ce; border-color: #ddc17b; color: #594018; }
 .lesson-highlight-tools button[aria-describedby]:disabled { cursor: not-allowed; }
 .highlight-instruction { flex-basis: 100%; font-size: 14px; }
+.highlight-tour-link { min-height: 42px; }
 .lesson-highlight { background: #ffe699; color: #292014; border-radius: 2px; }
 ::highlight(lesson-highlight-draft) { background-color: #ffe699; color: #292014; }
 .lesson-references { display: grid; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -601,6 +602,38 @@ input[type="radio"] { accent-color: var(--accent); }
 .error { background: #fbeeea; color: #8a312a; margin-bottom: 7px; }
 .success, .result { display: flex; align-items: center; gap: 8px; background: #f9ece9; color: #733e4c; }
 .success { background: var(--accent-soft); color: var(--accent); }
+
+.tour-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(360px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 18px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--field-line);
+  border-radius: 16px;
+  box-shadow: 0 12px 38px #45253140;
+  overflow: auto;
+}
+.tour-dialog::backdrop { background: #301f3945; }
+.tour-dialog h2 { margin: 3px 0 6px; }
+.tour-dialog h2:focus { outline: none; }
+.tour-progress { color: var(--accent-deep); font-size: 13px; font-weight: 650; }
+.tour-actions, .tour-actions > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tour-actions { justify-content: space-between; margin-top: 14px; }
+.tour-actions .text-link { min-height: 42px; }
+.tour-anchor-active { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.tour-inline-tip { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 13px; }
+.tour-inline-tip .text-link { min-height: 36px; }
+
+@media (width > 620px) {
+  .tour-dialog[data-anchored] { inset: var(--tour-top) auto auto var(--tour-left); margin: 0; }
+}
+@media (max-width: 620px) {
+  .tour-dialog { inset: auto 10px max(10px, env(safe-area-inset-bottom)) 10px; margin: 0; width: auto; }
+}
 
 @media (width > 900px) {
   .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

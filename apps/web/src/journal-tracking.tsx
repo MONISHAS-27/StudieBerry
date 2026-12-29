@@ -1,9 +1,10 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, Timer, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, type DiaryFormat } from './api';
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
 import { registerRecallNotifications, supportsRecallNotifications } from './tracking-push';
+import type { TourRouteState } from './tour-state';
 import { useData } from './use-data';
 
 type Round = {
@@ -34,6 +35,11 @@ function duration(milliseconds: number) {
 
 export function JournalTracker() {
   const tracking = useData<TrackingStatus>('/tracking/active');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const tourState = location.state as TourRouteState | null;
+  const duringTour = tourState?.appTourStep !== undefined;
+  const handledTourStart = useRef<string>(undefined);
   const [mode, setMode] = useState<'start' | 'recall'>();
   const [minutes, setMinutes] = useState('30');
   const [activity, setActivity] = useState('');
@@ -72,7 +78,7 @@ export function JournalTracker() {
   }, [round]);
 
   useEffect(() => {
-    if (!round || !due || mode || openedFor.current === round.id) return;
+    if (!round || !due || mode || duringTour || openedFor.current === round.id) return;
     const openWhenVisible = () => {
       if (document.hidden) return;
       openedFor.current = round.id;
@@ -82,14 +88,14 @@ export function JournalTracker() {
     openWhenVisible();
     document.addEventListener('visibilitychange', openWhenVisible);
     return () => document.removeEventListener('visibilitychange', openWhenVisible);
-  }, [round, due, mode]);
+  }, [round, due, mode, duringTour]);
 
   useEffect(() => {
     if (mode && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [mode]);
 
   useEffect(() => {
-    if (!round || !followUps?.length || busy) return;
+    if (!round || !followUps?.length || busy || duringTour) return;
     const interval = followUps[0] - round.dueAt;
     let active = true;
     const timers: number[] = [];
@@ -116,9 +122,9 @@ export function JournalTracker() {
       active = false;
       timers.forEach((timer) => window.clearTimeout(timer));
     };
-  }, [round, followUps, offset, busy, updateTracking]);
+  }, [round, followUps, offset, busy, duringTour, updateTracking]);
 
-  function openStart() {
+  const openStart = useCallback(() => {
     setMinutes('30');
     setActivity('');
     setNotify(true);
@@ -127,7 +133,14 @@ export function JournalTracker() {
     setFeedback('');
     startId.current = crypto.randomUUID();
     setMode('start');
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!tourState?.startTrackingFromTour || !tracking.data || handledTourStart.current === location.key) return;
+    handledTourStart.current = location.key;
+    if (!tracking.data.round) openStart();
+    navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state: null });
+  }, [location, navigate, openStart, tourState, tracking.data]);
 
   function openRecall() {
     if (round && due) openedFor.current = round.id;
@@ -177,7 +190,7 @@ export function JournalTracker() {
     }
   }
 
-  return <div className="journal-tracking">
+  return <div className="journal-tracking" data-tour-anchor="tracking">
     {!tracking.data && (tracking.error
       ? <button className="button secondary" onClick={tracking.retry}>Retry tracking</button>
       : <button className="button secondary" disabled><Timer size={17} aria-hidden="true" /> Start tracking</button>)}
