@@ -326,10 +326,13 @@ export class Learning {
     return this.detail(sessionId, id);
   }
 
-  async list(sessionId: string) {
+  async list(sessionId: string, completedIdsByClassroom?: ReadonlyMap<string, string[]>) {
     const rows = await this.db.all<ClassroomRow>(`${classroomSelect} WHERE c.session_id = ? AND c.draft = 0
       ORDER BY c.created_at DESC, c.${this.db.insertionOrder} DESC`, sessionId);
-    return Promise.all(rows.map((row) => this.summary(row)));
+    return Promise.all(rows.map((row) => {
+      const completedIds = completedIdsByClassroom ? completedIdsByClassroom.get(row.id) ?? [] : undefined;
+      return this.summary(row, undefined, this.db, completedIds);
+    }));
   }
 
   private courseInput(subject: CustomSubject, goal: string, dailyMinutes: number): CustomCourseInput {
@@ -362,10 +365,10 @@ export class Learning {
     return row;
   }
 
-  async summary(row: ClassroomRow, subject?: Subject, db: DatabaseSession = this.db) {
+  async summary(row: ClassroomRow, subject?: Subject, db: DatabaseSession = this.db, completedIds?: string[]) {
     subject ??= await this.subject(row, db);
-    const completed = await db.all('SELECT lesson_id FROM completions WHERE classroom_id = ?', row.id);
-    const completedIds = completed.map(({ lesson_id }) => String(lesson_id));
+    completedIds ??= (await db.all('SELECT lesson_id FROM completions WHERE classroom_id = ?', row.id))
+      .map(({ lesson_id }) => String(lesson_id));
     const cutoff = subject.source === null ? subject.quizAfterAttemptId ?? 0 : 0;
     const score = await db.get(`
       SELECT MAX(score) AS best, MAX(CASE WHEN id > ? THEN score END) AS "currentBest"
@@ -568,31 +571,39 @@ export class Learning {
   }
 
   async dashboard(sessionId: string) {
-    const completions = await this.db.all(`
-      SELECT classroom_id, completed_at FROM completions JOIN classrooms ON classrooms.id = completions.classroom_id
-      WHERE classrooms.session_id = ?
-    `, sessionId);
-    const passes = await this.db.all(`
-      SELECT MIN(attempted_at) AS first_pass FROM quiz_attempts
-      JOIN classrooms ON classrooms.id = quiz_attempts.classroom_id
-      WHERE classrooms.session_id = ? AND score >= ?
-      GROUP BY classroom_id
-    `, sessionId, PASS_SCORE);
-    const attempts = await this.db.all(`
-      WITH ranked_attempts AS (
-        SELECT classroom_id, attempted_at, score,
-          COUNT(*) OVER (PARTITION BY classroom_id) AS total,
-          ROW_NUMBER() OVER (PARTITION BY classroom_id ORDER BY attempted_at DESC, quiz_attempts.id DESC) AS recency
-        FROM quiz_attempts JOIN classrooms ON classrooms.id = quiz_attempts.classroom_id
-        WHERE classrooms.session_id = ?
-      )
-      SELECT classroom_id, attempted_at, score, total - recency + 1 AS attempt
-      FROM ranked_attempts WHERE recency <= 10 ORDER BY classroom_id, attempt
-    `, sessionId);
+    const [completions, passes, attempts] = await Promise.all([
+      this.db.all<{ classroom_id: string; lesson_id: string; completed_at: string }>(`
+        SELECT classroom_id, lesson_id, completed_at FROM completions JOIN classrooms ON classrooms.id = completions.classroom_id
+        WHERE classrooms.session_id = ? ORDER BY classroom_id, lesson_id
+      `, sessionId),
+      this.db.all(`
+        SELECT MIN(attempted_at) AS first_pass FROM quiz_attempts
+        JOIN classrooms ON classrooms.id = quiz_attempts.classroom_id
+        WHERE classrooms.session_id = ? AND score >= ?
+        GROUP BY classroom_id
+      `, sessionId, PASS_SCORE),
+      this.db.all(`
+        WITH ranked_attempts AS (
+          SELECT classroom_id, attempted_at, score,
+            COUNT(*) OVER (PARTITION BY classroom_id) AS total,
+            ROW_NUMBER() OVER (PARTITION BY classroom_id ORDER BY attempted_at DESC, quiz_attempts.id DESC) AS recency
+          FROM quiz_attempts JOIN classrooms ON classrooms.id = quiz_attempts.classroom_id
+          WHERE classrooms.session_id = ?
+        )
+        SELECT classroom_id, attempted_at, score, total - recency + 1 AS attempt
+        FROM ranked_attempts WHERE recency <= 10 ORDER BY classroom_id, attempt
+      `, sessionId),
+    ]);
+    const completedIdsByClassroom = new Map<string, string[]>();
+    for (const { classroom_id, lesson_id } of completions) {
+      const ids = completedIdsByClassroom.get(classroom_id);
+      if (ids) ids.push(lesson_id);
+      else completedIdsByClassroom.set(classroom_id, [lesson_id]);
+    }
     const days = activityDays(this.clock(), completions.map(({ completed_at }) => String(completed_at)),
       passes.map(({ first_pass }) => String(first_pass)));
     return {
-      classrooms: (await this.list(sessionId)).map((classroom) => {
+      classrooms: (await this.list(sessionId, completedIdsByClassroom)).map((classroom) => {
         const completionDates = completions.filter(({ classroom_id }) => classroom_id === classroom.id)
           .map(({ completed_at }) => indiaDay(new Date(String(completed_at))));
         let completed = 0;

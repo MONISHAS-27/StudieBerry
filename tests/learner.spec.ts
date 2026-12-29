@@ -5,6 +5,41 @@ async function createLearner(page: Page, email: string) {
   expect(response.status()).toBe(201);
 }
 
+test('shows the dashboard banner while progress loads and lets the learner retry a stalled request', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-29T12:00:00Z') });
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    account: { id: 'slow-dashboard', email: 'dashboard-delay@example.test', displayName: null, emailVerified: true },
+    mailConfigured: false,
+  } }));
+  await page.route('**/api/dashboard', (route) => route.fulfill({ json: {
+    classrooms: [], quizPassMark: 2,
+    days: Array.from({ length: 7 }, (_, day) => ({ date: `2026-12-${day + 23}`, lessons: 0, quizzes: 0 })),
+  } }));
+  let releaseFirstRequest!: () => void;
+  const firstRequest = new Promise<void>((resolve) => { releaseFirstRequest = resolve; });
+  await page.route('**/api/dashboard', async (route) => {
+    await firstRequest;
+    await route.abort().catch(() => undefined);
+  }, { times: 1 });
+
+  try {
+    const dashboardRequest = page.waitForRequest('**/api/dashboard');
+    await page.goto('/');
+    await dashboardRequest;
+    await expect(page.getByRole('heading', { name: 'Small bites, Big shine' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Explore courses', exact: true })).toBeVisible();
+    await expect(page.getByText('Loading classrooms and progress…')).toBeVisible();
+
+    await page.clock.fastForward(15_000);
+    const alert = page.getByRole('alert').filter({ hasText: 'This request took too long.' });
+    await expect(alert).toBeVisible();
+    await alert.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('heading', { name: 'My classrooms' })).toBeVisible();
+  } finally {
+    releaseFirstRequest();
+  }
+});
+
 test('prefills a custom subject from search and preserves the form when AI is unavailable', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 812 });
   await createLearner(page, 'custom-course@example.test');

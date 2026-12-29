@@ -31,8 +31,8 @@ function CourseIcon({ id }: { id: string }) {
   return <span className={`course-icon icon-${id}`}><Icon size={21} aria-hidden="true" /></span>;
 }
 
-function Notice({ error, retry }: { error?: string; retry?: () => void }) {
-  if (!error) return <p className="notice" role="status">Loading…</p>;
+function Notice({ error, retry, loading = 'Loading…' }: { error?: string; retry?: () => void; loading?: string }) {
+  if (!error) return <p className="notice" role="status">{loading}</p>;
   return <div className="notice" role="alert"><p>{error}</p>{retry && <button className="button secondary" onClick={retry}>Try again</button>}</div>;
 }
 
@@ -117,12 +117,12 @@ function ClassroomCard({ classroom }: { classroom: Classroom }) {
 
 function DashboardPage() {
   const auth = useAuth();
-  const { data, error, errorStatus, retry } = useData<Dashboard>('/dashboard');
+  const { data, error, errorStatus, retry } = useData<Dashboard>('/dashboard', 15_000);
   const [showArchived, setShowArchived] = useState(false);
   useEffect(() => {
     if (errorStatus === 401 && auth.data?.account) auth.update({ ...auth.data, account: null });
   }, [auth, errorStatus]);
-  if (!data) return <Notice error={errorStatus === 401 ? undefined : error} retry={retry} />;
+  if (!data) return <Notice loading="Loading classrooms and progress…" error={errorStatus === 401 ? undefined : error} retry={retry} />;
 
   const classrooms = data.classrooms.filter(({ archived }) => archived === showArchived);
   const attemptedClassrooms = data.classrooms.filter(({ quizMarks }) => quizMarks.length > 0);
@@ -134,7 +134,6 @@ function DashboardPage() {
   ];
   if (attemptedClassrooms.length) stats.push({ kind: 'quizzes', Icon: Trophy, value: quizzes, label: 'Quizzes passed' });
   return <>
-    <StudyBanner />
     <div className="stats">
       {stats.map(({ kind, Icon, value, label }) => <div className={`panel stat stat-${kind}`} key={kind}>
         <span className="stat-icon"><Icon size={20} aria-hidden="true" /></span>
@@ -170,7 +169,8 @@ function DashboardPage() {
 function DashboardRoute() {
   const { data, error, retry } = useAuth();
   if (!data) return <Notice error={error} retry={retry} />;
-  return data.account ? <DashboardPage /> : <Navigate to="/signin" replace />;
+  if (!data.account) return <Navigate to="/signin" replace />;
+  return <><StudyBanner /><DashboardPage /></>;
 }
 
 function JournalRoute() {
