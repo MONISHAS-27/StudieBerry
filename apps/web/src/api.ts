@@ -83,12 +83,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, options?: { method: 'POST' | 'PUT' | 'DELETE'; body?: object }): Promise<T> {
-  const response = await fetch(`/api${path}`, options && {
+export async function api<T>(path: string, options?: { method?: 'POST' | 'PUT' | 'DELETE'; body?: object; signal?: AbortSignal }): Promise<T> {
+  const response = await fetch(`/api${path}`, options?.method ? {
     method: options.method,
     headers: { 'Content-Type': 'application/json' },
     body: options.method === 'DELETE' ? undefined : JSON.stringify(options.body ?? {}),
-  });
+    signal: options.signal,
+  } : { signal: options?.signal });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { message?: string } | null;
     throw new ApiError(body?.message ?? 'Something went wrong. Try again.', response.status);
