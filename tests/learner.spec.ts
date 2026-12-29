@@ -443,7 +443,7 @@ test('sets another reminder for the same journal note after delivery', async ({ 
   await expect(page.getByRole('button', { name: 'Edit reminder' })).toBeVisible();
 });
 
-test('shows a full-day timesheet with idle gaps and formatted recall notes', async ({ page }) => {
+test('shows tracked sessions and pages through the BerryTrack recall notebook', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   const startAt = Date.parse('2026-12-28T00:00:00+05:30');
   const endAt = startAt + 24 * 60 * 60_000;
@@ -453,27 +453,44 @@ test('shows a full-day timesheet with idle gaps and formatted recall notes', asy
     startedAt: startAt + 9 * hour, dueAt: startAt + 10 * hour, finishedAt: startAt + 10 * hour,
     recallNote: 'Remember the first chapter.', recallFormat: [{ insert: 'Remember the first chapter.', attributes: { bold: true } }, { insert: '\n' }] };
   const lunch = { ...reading, id: 'lunch', activity: 'Lunch', startedAt: startAt + 12 * hour,
-    dueAt: startAt + 13 * hour, finishedAt: startAt + 13 * hour, recallNote: null, recallFormat: undefined };
+    dueAt: startAt + 13 * hour, finishedAt: startAt + 13 * hour, recallNote: '  ', recallFormat: undefined };
+  const practice = { ...reading, id: 'practice', activity: 'Practice', startedAt: startAt + 15 * hour,
+    dueAt: startAt + 16 * hour, finishedAt: startAt + 15 * hour + 6_000,
+    recallNote: 'Try the exercise again tomorrow.', recallFormat: undefined };
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
     account: { id: 'timesheet-account', email: 'timesheet@example.test', displayName: null, emailVerified: true }, mailConfigured: true,
   } }));
-  await page.route('**/api/tracking/days/2026-12-28', (route) => route.fulfill({ json: { rounds: [reading, lunch], startAt, endAt, serverNow } }));
+  await page.route('**/api/tracking/days/2026-12-28', (route) => route.fulfill({ json: {
+    rounds: [reading, lunch, practice], startAt, endAt, serverNow,
+  } }));
   await page.route('**/api/tracking/days/2026-12-29', (route) => route.fulfill({ json: {
     rounds: [], startAt: endAt, endAt: endAt + 24 * hour, serverNow,
   } }));
 
-  await page.goto('/journal/timesheet/2026-12-28');
-  const blocks = page.getByRole('list', { name: 'Tracked and idle periods' }).getByRole('listitem');
-  await expect(blocks).toHaveCount(5);
-  expect(await blocks.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))).toEqual([
-    'Idle, 00:00 – 09:00', 'Reading, 09:00 – 10:00', 'Idle, 10:00 – 12:00', 'Lunch, 12:00 – 13:00', 'Idle, 13:00 – 24:00',
-  ]);
-  await expect(page.getByRole('article', { name: 'Recall notes for Reading' }).locator('strong')).toHaveText('Remember the first chapter.');
-  await expect(page.getByRole('article')).toHaveCount(1);
+  await page.goto('/journal?day=2026-12-28');
+  await page.getByRole('link', { name: 'BerryTrack' }).click();
+  await expect(page).toHaveURL(/\/journal\/timesheet\/2026-12-28$/);
+  await expect(page.getByRole('heading', { name: 'BerryTrack' })).toBeVisible();
+  const sessions = page.getByRole('list', { name: 'Tracked sessions' }).getByRole('listitem');
+  await expect(sessions).toHaveText(['09:00Reading1 h 0 min', '12:00Lunch1 h 0 min', '15:00Practice6 sec']);
+  const notebook = page.getByRole('region', { name: 'Recall notes' });
+  const previousPage = notebook.getByRole('button', { name: 'Previous page' });
+  const nextPage = notebook.getByRole('button', { name: 'Next page' });
+  await expect(notebook.getByRole('article', { name: 'Recall notes for Reading' }).locator('strong')).toHaveText('Remember the first chapter.');
+  await expect(notebook.getByText('10:00')).toBeVisible();
+  await expect(notebook.getByRole('status')).toHaveText('Page 1 of 2');
+  await expect(previousPage).toBeDisabled();
+  await nextPage.click();
+  await expect(notebook.getByRole('article')).toHaveCount(1);
+  await expect(notebook.getByRole('article', { name: 'Recall notes for Practice' })).toHaveText('Try the exercise again tomorrow.');
+  await expect(notebook.getByRole('status')).toHaveText('Page 2 of 2');
+  await expect(nextPage).toBeDisabled();
+  await previousPage.press('Enter');
+  await expect(notebook.getByRole('status')).toHaveText('Page 1 of 2');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.goto('/journal/timesheet/2026-12-29');
-  await expect(blocks).toHaveCount(1);
-  await expect(blocks.first()).toHaveAttribute('aria-label', 'Idle, 00:00 – 24:00');
+  await expect(page.getByText('No sessions tracked on this date.')).toBeVisible();
+  await expect(sessions).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Recall notes' })).toHaveCount(0);
 
   const active = { ...reading, finishedAt: null, recallNote: null, recallFormat: undefined };
@@ -494,7 +511,7 @@ test('shows a full-day timesheet with idle gaps and formatted recall notes', asy
   await editor.pressSequentially('New recall');
   await expect(editor.locator('strong')).toHaveText('New recall');
   await dialog.getByRole('button', { name: 'Finish session' }).click();
-  await expect(page.getByText('Tracking saved to your timesheet.')).toBeVisible();
+  await expect(page.getByText('Tracking saved to BerryTrack.')).toBeVisible();
 });
 
 test('opens the journal from the sidebar and saves formatted entries', async ({ page }) => {

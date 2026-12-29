@@ -254,7 +254,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
           </div>
           <div className="diary-calendar-footer">
             <button className="button secondary" type="button" onClick={() => select(today)} disabled={busy}>Today</button>
-            {auth?.account && <Link className="button secondary" to={`/journal/timesheet/${selectedDay}`}>Timesheet</Link>}
+            {auth?.account && <Link className="button secondary" to={`/journal/timesheet/${selectedDay}`}>BerryTrack</Link>}
             <span className="diary-legend"><i aria-hidden="true" /> Saved entries</span>
           </div>
           {monthData.error && <p className="error" role="alert">Calendar counts could not load. <button className="text-link" onClick={monthData.retry}>Retry</button></p>}
