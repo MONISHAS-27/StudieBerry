@@ -304,8 +304,8 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .timesheet-timeline [data-tone="4"] { --timeline-tone: #3454a1; }
 .timesheet-timeline [data-tone="5"] { --timeline-tone: #79336e; }
 .timesheet-activities { margin-top: 14px; }
-.timesheet-activities li { display: grid; grid-template-columns: 5ch 10px minmax(0, 1fr); column-gap: clamp(10px, 2vw, 18px); font-size: 14px; }
-.timesheet-start { font-variant-numeric: tabular-nums; }
+.timesheet-activities li { display: grid; grid-template-columns: 9ch 10px minmax(0, 1fr); column-gap: clamp(10px, 2vw, 18px); font-size: 14px; }
+.timesheet-start { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .timesheet-marker { position: relative; }
 .timesheet-marker::after { content: ''; position: absolute; top: .4em; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--timeline-tone); }
 .timesheet-activities li:not(:last-child) .timesheet-marker::before {

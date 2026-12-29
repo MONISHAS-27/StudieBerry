@@ -13,9 +13,8 @@ type Round = {
 };
 type TrackingStatus = { round: Round | null; serverNow: number; pushAvailable: boolean; notificationScheduled: boolean };
 type DayTracking = { rounds: Round[]; serverNow: number; startAt: number; endAt: number };
-const indiaTime = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const indiaTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZone: 'Asia/Kolkata' });
 const indiaDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeZone: 'UTC' });
-const timelineTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' });
 const emptyRecall: JournalContent = { note: '' };
 
 function countdown(milliseconds: number) {
@@ -236,7 +235,7 @@ function TrackedTimeline({ data }: { data: DayTracking }) {
     </div>
     {sessions.length ? <ol className="timesheet-activities" aria-labelledby="timesheet-timeline-heading">
       {sessions.map(({ round, start, end, tone }) => <li key={round.id} data-tone={tone}>
-        <time className="timesheet-start" dateTime={new Date(start).toISOString()}>{timelineTime.format(start)}</time>
+        <time className="timesheet-start" dateTime={new Date(start).toISOString()}>{indiaTime.format(start)}</time>
         <span className="timesheet-marker" aria-hidden="true" />
         <div className="timesheet-activity"><strong dir="auto">{activityName(round)}</strong><span>{duration(end - start)}</span></div>
       </li>)}
@@ -268,7 +267,7 @@ function RecallNotebook({ notes }: { notes: Round[] }) {
         aria-disabled={index === 0} onClick={() => turnPage(-1)}><ChevronLeft size={15} aria-hidden="true" /></button>}
       <div className="diary-page-window">
         <div className="timesheet-note-heading"><h3 dir="auto">{activityName(note)}</h3>
-          <time dateTime={new Date(savedAt).toISOString()}>{timelineTime.format(savedAt)}</time></div>
+          <time dateTime={new Date(savedAt).toISOString()}>{indiaTime.format(savedAt)}</time></div>
         <article className="diary-page-paper" key={note.id} data-turn={page.turn} aria-label={`Recall notes for ${activityName(note)}`}>
           {note.recallFormat ? <FormattedEntry format={note.recallFormat} /> : <p className="diary-page-text" dir="auto">{note.recallNote}</p>}
         </article>

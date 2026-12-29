@@ -452,6 +452,8 @@ test('shows tracked sessions and pages through the BerryTrack recall notebook', 
   const reading = { id: 'reading', day: '2026-12-28', activity: 'Reading', intervalMinutes: 60,
     startedAt: startAt + 9 * hour, dueAt: startAt + 10 * hour, finishedAt: startAt + 10 * hour,
     recallNote: 'Remember the first chapter.', recallFormat: [{ insert: 'Remember the first chapter.', attributes: { bold: true } }, { insert: '\n' }] };
+  const midnight = { ...reading, id: 'midnight', activity: 'Planning', startedAt: startAt,
+    dueAt: startAt + hour, finishedAt: startAt + 60_000, recallNote: null, recallFormat: undefined };
   const lunch = { ...reading, id: 'lunch', activity: 'Lunch', startedAt: startAt + 12 * hour,
     dueAt: startAt + 13 * hour, finishedAt: startAt + 13 * hour, recallNote: '  ', recallFormat: undefined };
   const practice = { ...reading, id: 'practice', activity: 'Practice', startedAt: startAt + 15 * hour,
@@ -461,7 +463,7 @@ test('shows tracked sessions and pages through the BerryTrack recall notebook', 
     account: { id: 'timesheet-account', email: 'timesheet@example.test', displayName: null, emailVerified: true }, mailConfigured: true,
   } }));
   await page.route('**/api/tracking/days/2026-12-28', (route) => route.fulfill({ json: {
-    rounds: [reading, lunch, practice], startAt, endAt, serverNow,
+    rounds: [midnight, reading, lunch, practice], startAt, endAt, serverNow,
   } }));
   await page.route('**/api/tracking/days/2026-12-29', (route) => route.fulfill({ json: {
     rounds: [], startAt: endAt, endAt: endAt + 24 * hour, serverNow,
@@ -472,17 +474,18 @@ test('shows tracked sessions and pages through the BerryTrack recall notebook', 
   await expect(page).toHaveURL(/\/journal\/timesheet\/2026-12-28$/);
   await expect(page.getByRole('heading', { name: 'BerryTrack' })).toBeVisible();
   const sessions = page.getByRole('list', { name: 'Tracked sessions' }).getByRole('listitem');
-  await expect(sessions).toHaveText(['09:00Reading1 h 0 min', '12:00Lunch1 h 0 min', '15:00Practice6 sec']);
+  await expect(sessions).toHaveText(['12:00 AMPlanning1 min', '9:00 AMReading1 h 0 min', '12:00 PMLunch1 h 0 min', '3:00 PMPractice6 sec']);
   const notebook = page.getByRole('region', { name: 'Recall notes' });
   const previousPage = notebook.getByRole('button', { name: 'Previous page' });
   const nextPage = notebook.getByRole('button', { name: 'Next page' });
   await expect(notebook.getByRole('article', { name: 'Recall notes for Reading' }).locator('strong')).toHaveText('Remember the first chapter.');
-  await expect(notebook.getByText('10:00')).toBeVisible();
+  await expect(notebook.getByText('10:00 AM')).toBeVisible();
   await expect(notebook.getByRole('status')).toHaveText('Page 1 of 2');
   await expect(previousPage).toBeDisabled();
   await nextPage.click();
   await expect(notebook.getByRole('article')).toHaveCount(1);
   await expect(notebook.getByRole('article', { name: 'Recall notes for Practice' })).toHaveText('Try the exercise again tomorrow.');
+  await expect(notebook.getByText('3:00 PM')).toBeVisible();
   await expect(notebook.getByRole('status')).toHaveText('Page 2 of 2');
   await expect(nextPage).toBeDisabled();
   await previousPage.press('Enter');

@@ -408,6 +408,8 @@ Type checks, the Vercel build, all 52 API tests with PostgreSQL, and all 13 Chro
 
 The user chose the vertical timeline, named the page BerryTrack, and asked to read recall notes in a single notebook using the Study Journal’s page arrows. BerryTrack lists the day’s tracked sessions and total time in India time. Each saved note gets its own page beneath the timeline, with the session name and note time. The existing date links continue to open the same route. Based on `004f021`. [BerryTrack view](../apps/web/src/journal-tracking.tsx)
 
+The user then asked for a 12-hour display in India time. Session start times, recall note timestamps, and the tracker’s upcoming recall time use AM and PM in `Asia/Kolkata`. The browser scenario includes midnight and noon. [Browser scenario](../tests/learner.spec.ts)
+
 Type checks, the production build, 51 local tests, and all 13 Chromium scenarios passed. The PostgreSQL import test requires a test connection and was skipped in this run. The browser scenario checked journal navigation, a six-second session, formatted and plain notes, blank notes, page navigation by click and keyboard, an empty date, and layout at a 320px viewport. A separate Chromium check captured both pages with sample notes. [Browser scenario](../tests/learner.spec.ts)
 
 ## Pending checks
