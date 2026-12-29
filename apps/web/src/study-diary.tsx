@@ -6,6 +6,7 @@ import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary } from
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
 import { JournalTracker } from './journal-tracking';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
+import { setTourPreference, tourPreference } from './tour-state';
 import { useData } from './use-data';
 
 const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -41,6 +42,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const reminderTitleId = useId();
   const [reminderClock, setReminderClock] = useState(Date.now);
   const [reminderError, setReminderError] = useState('');
+  const [reminderTipSeen, setReminderTipSeen] = useState(false);
   const [pending, setPending] = useState<'note' | 'reminder'>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -84,6 +86,8 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const noTimesToday = earliestTime === '00:00';
   const canSchedule = auth?.mailConfigured && auth.account?.emailVerified;
   const canChooseTime = canSchedule && !noTimesToday;
+  const accountId = auth?.account?.id;
+  const showReminderTip = accountId && canChooseTime && reminderLabel === 'Set reminder' && !reminderTipSeen && !tourPreference(accountId, 'reminder');
   const reminderId = reminder?.id;
   const timeToSave = reminder ? reminderTimeValue(reminder.time) : '';
   const timeTooEarly = Boolean(timeToSave && earliestTime && timeToSave < earliestTime);
@@ -227,7 +231,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
     </div>
     <div className="diary-layout">
       <div className="diary-sidebar">
-        <div className="diary-calendar">
+        <div className="diary-calendar" data-tour-anchor="journal-calendar">
           <div className="diary-month-controls">
             <button className="button secondary" type="button" aria-label="Previous month" onClick={() => changeMonth(-1)} disabled={busy || month === '0000-01'}><ChevronLeft size={18} /></button>
             <h3 id="diary-month-heading" aria-live="polite">{monthLabel.format(first)}</h3>
@@ -254,7 +258,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
           </div>
           <div className="diary-calendar-footer">
             <button className="button secondary" type="button" onClick={() => select(today)} disabled={busy}>Today</button>
-            {auth?.account && <Link className="button secondary" to={`/journal/timesheet/${selectedDay}`}>BerryTrack</Link>}
+            {auth?.account && <Link className="button secondary" data-tour-anchor="berrytrack" to={`/journal/timesheet/${selectedDay}`}>BerryTrack</Link>}
             <span className="diary-legend"><i aria-hidden="true" /> Saved entries</span>
           </div>
           {monthData.error && <p className="error" role="alert">Calendar counts could not load. <button className="text-link" onClick={monthData.retry}>Retry</button></p>}
@@ -329,6 +333,10 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
             {reminderDateAllowed && <button className="text-link" type="button" aria-haspopup="dialog"
               aria-controls={reminderId === entry.id ? reminderDialogId : undefined} disabled={busy}
               onClick={() => {
+                if (accountId && showReminderTip) {
+                  setTourPreference(accountId, 'reminder');
+                  setReminderTipSeen(true);
+                }
                 const now = Date.now();
                 const defaultTime = selectedDay === indiaDate.format(now) ? indiaTime.format(now + 60_000) : '18:00';
                 setReminderClock(now);
@@ -337,6 +345,13 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
                 setMessage('');
               }}><Bell size={14} /> {reminderLabel}</button>}
           </div>
+          {reminderDateAllowed && showReminderTip && <div className="tour-inline-tip">
+            <p>Use Set reminder to get this note by email at a time you choose.</p>
+            <button className="text-link" type="button" onClick={() => {
+              setTourPreference(accountId, 'reminder');
+              setReminderTipSeen(true);
+            }}>Dismiss tip</button>
+          </div>}
           {reminderDateAllowed && entry.reminderTime && <small className="diary-reminder-time">
             {entry.reminderSent ? 'Email reminder sent' : `Email reminder at ${entry.reminderTime} India time`}
           </small>}

@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentP
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from './api';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
+import { setTourPreference, tourPreference, type TourRouteState } from './tour-state';
 import { useData } from './use-data';
 
 interface Account {
@@ -114,6 +115,7 @@ export function SignInPage({ signup = false }: { signup?: boolean }) {
     setBusy(true);
     try {
       const result = await api<AuthStatus>(signup ? '/auth/signup' : '/auth/signin', { method: 'POST', body: { email, password, displayName } });
+      if (result.account && !tourPreference(result.account.id, 'app')) setTourPreference(result.account.id, 'app-pending');
       auth.update(result);
     } catch (failure) {
       setError((failure as Error).message);
@@ -369,6 +371,7 @@ export function AccountPage() {
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="account-footer"><Link className="text-link" to="/">Back to dashboard</Link>
+      <Link className="text-link" to="/" state={{ appTourStep: 0 } satisfies TourRouteState}>Replay app tour</Link>
       <button className="text-link" type="button" onClick={() => action('signout')} disabled={busy}>Sign out</button>
     </div>
   </section>;

@@ -424,6 +424,14 @@ The user asked to show Highlight in generated lessons and enable it after adding
 
 Type checks, the production build, 51 local tests, and all 14 Chromium scenarios passed. The PostgreSQL import test was skipped because the run did not supply a test database. The new scenario used a lesson fixture at 320px, verified that previews made no highlight requests, and saved a highlight after adding the course. [Browser scenario](../tests/learner.spec.ts)
 
+## App tour and Highlight tour
+
+The user approved the five-step onboarding plan and asked to add a tour for highlights as well. The app tour opens on the first Dashboard visit after signing in and introduces My classrooms, Courses, Study Journal, tracking, and BerryTrack. Learners can skip it or replay it from Account. The final action opens tracking setup. The app remembers completion per account in the current browser. [App tour](../apps/web/src/app-tour.tsx) · [Tracking setup](../apps/web/src/journal-tracking.tsx)
+
+Classroom lessons offer a three-step Highlight tour with examples of starting, selecting, and saving. The final action opens the existing highlight editor. Journal reminders show a dismissible tip when email reminders are available for an unscheduled note. Both tours use an anchored dialog on desktop and a bottom sheet on mobile. Based on `0566b33`. [Lesson highlights](../apps/web/src/lesson-highlights.tsx) · [Journal reminders](../apps/web/src/study-diary.tsx)
+
+Type checks, the production build, 52 local tests with PostgreSQL, and all 15 Chromium scenarios passed. The browser suite checks first-run and replay behavior, mobile placement, setup without starting a timer, saving a highlight after the guide, and dismissing the reminder tip. [Browser scenarios](../tests/learner.spec.ts)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

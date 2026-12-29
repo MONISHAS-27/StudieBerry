@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type LessonReference, type QuizResult, type StudyPlan, type Subject } from './api';
 import { AccountPage, AuthProvider, ClassroomReminder, ForgotPasswordPage, ResetPasswordPage, SignInPage, useAuth, VerifyEmailPage } from './account';
+import { AppTour } from './app-tour';
 import TopicFlowchart from './topic-flowchart';
 import LessonHighlights from './lesson-highlights';
 import { useData } from './use-data';
@@ -70,7 +71,7 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
       <nav id="main-navigation" aria-label="Main navigation">
         {account && <NavLink to="/" end><LayoutDashboard size={18} aria-hidden="true" /><span>Dashboard</span></NavLink>}
-        <NavLink to="/courses"><LibraryBig size={18} aria-hidden="true" /><span>Courses</span></NavLink>
+        <NavLink to="/courses" data-tour-anchor="courses"><LibraryBig size={18} aria-hidden="true" /><span>Courses</span></NavLink>
         {account && <NavLink to="/journal"><NotebookPen size={18} aria-hidden="true" />
           <span><span className="journal-nav-prefix">Study{' '}</span>Journal</span>
         </NavLink>}
@@ -148,7 +149,7 @@ function DashboardPage() {
         <Activity days={data.days} classrooms={data.classrooms} />
       </Suspense>
       <section className="dashboard-classrooms" aria-labelledby="classrooms-heading">
-        <div className="section-heading"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>
+        <div className="section-heading" data-tour-anchor="classrooms"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>
         {data.classrooms.length > 0 && <div className="filters" role="group" aria-label="Classroom status">
           <button className="filter" aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Current</button>
           <button className="filter" aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Archived</button>
@@ -288,7 +289,7 @@ function CoursesPage() {
 
   return <>
     <div className="page-heading dashboard-heading">
-      <div><h1>Explore courses</h1><p>{aiAvailable ? 'Choose a subject or build a custom roadmap.' : 'Choose an example course or build a custom roadmap.'}</p></div>
+      <div data-tour-anchor="courses"><h1>Explore courses</h1><p>{aiAvailable ? 'Choose a subject or build a custom roadmap.' : 'Choose an example course or build a custom roadmap.'}</p></div>
       <div className="catalog-actions">
         <button className="button secondary" disabled={Boolean(selected && 'initialTitle' in selected)}
           onClick={() => {
@@ -783,7 +784,8 @@ function QuizPage() {
 
 function App() {
   const { data } = useAuth();
-  return <Shell><Routes key={data?.account?.id ?? 'guest'}>
+  const accountId = data?.account?.id;
+  return <><Shell><Routes key={accountId ?? 'guest'}>
     <Route path="/" element={<DashboardRoute />} />
     <Route path="/journal" element={<JournalRoute />} />
     <Route path="/journal/timesheet/:day" element={<TimesheetRoute />} />
@@ -798,7 +800,7 @@ function App() {
     <Route path="/account" element={<AccountPage />} />
     <Route path="/verify-email" element={<VerifyEmailPage />} />
     <Route path="*" element={<><h1>Page not found</h1><BackLink to="/">Dashboard</BackLink></>} />
-  </Routes></Shell>;
+  </Routes></Shell>{accountId && <AppTour key={accountId} accountId={accountId} />}</>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><AuthProvider><App /></AuthProvider></BrowserRouter></StrictMode>);
