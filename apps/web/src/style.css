@@ -575,6 +575,7 @@ textarea { min-height: 80px; resize: vertical; }
   padding: 6px 0 10px;
 }
 .lesson-highlight-tools [aria-pressed="true"] { background: #fff4ce; border-color: #ddc17b; color: #594018; }
+.lesson-highlight-tools button[aria-describedby]:disabled { cursor: not-allowed; }
 .highlight-instruction { flex-basis: 100%; font-size: 14px; }
 .lesson-highlight { background: #ffe699; color: #292014; border-radius: 2px; }
 ::highlight(lesson-highlight-draft) { background-color: #ffe699; color: #292014; }
