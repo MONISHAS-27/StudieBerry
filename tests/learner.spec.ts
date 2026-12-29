@@ -81,6 +81,40 @@ test('shows highlighting in a lesson preview and enables it after adding the cou
   expect(highlightRequests).toEqual(['GET', 'POST']);
 });
 
+test('retries a failed highlights request without leaving the Highlight tour', async ({ page }) => {
+  const classroom = await page.request.post('/api/classrooms', {
+    data: { subjectId: 'python', goal: 'Review Python variables', dailyMinutes: 15 },
+  });
+  expect(classroom.ok()).toBe(true);
+  const { id } = await classroom.json();
+  const lessonPath = `/classrooms/${id}/lessons/python-1`;
+  let highlightLoads = 0;
+  await page.route(`**/api${lessonPath}/highlights`, (route) => {
+    highlightLoads++;
+    if (highlightLoads === 1) {
+      return route.fulfill({ status: 503, json: { message: 'Highlights temporarily unavailable.' } });
+    }
+    return route.fulfill({ json: [] });
+  });
+
+  await page.goto(lessonPath);
+  await expect(page.getByText('Couldn’t load highlights.')).toBeVisible();
+  await page.getByRole('button', { name: 'Highlight tour', exact: true }).click();
+  const tour = page.getByRole('dialog', { name: 'Highlight tour' });
+  await tour.getByRole('button', { name: 'Next', exact: true }).click();
+  await tour.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(tour.getByRole('heading', { name: 'Save your highlights' })).toBeVisible();
+
+  const retry = tour.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  const tryHighlighting = tour.getByRole('button', { name: 'Try highlighting', exact: true });
+  await expect(tryHighlighting).toBeEnabled();
+  expect(highlightLoads).toBe(2);
+  await tryHighlighting.click();
+  await expect(page.getByRole('button', { name: 'Highlight', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('studies Python and sees persisted activity on the dashboard', async ({ page }) => {
   await createLearner(page, 'python@example.com');
   await page.goto('/');
