@@ -1,10 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 export type TourStep = { title: string; description: string; anchor: string };
 
-export function TourDialog({ label, steps, index, finishLabel, ready = true, onStep, onSkip, onFinish }: {
+export function TourDialog({ label, steps, index, finishLabel, ready = true, onStep, onSkip, onFinish, children }: {
   label: string; steps: readonly TourStep[]; index: number; finishLabel: string; ready?: boolean;
   onStep: (index: number) => void; onSkip: () => void; onFinish: () => void;
+  children?: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -67,6 +68,7 @@ export function TourDialog({ label, steps, index, finishLabel, ready = true, onS
     <p className="tour-progress" role="status">Step {index + 1} of {steps.length}</p>
     <h2 ref={heading} tabIndex={-1}>{step.title}</h2>
     <p id={descriptionId}>{step.description}</p>
+    {children}
     <div className="tour-actions">
       <button className="text-link" type="button" onClick={onSkip}>Skip tour</button>
       <div>

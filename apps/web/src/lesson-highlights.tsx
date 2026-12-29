@@ -182,6 +182,10 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
     }
   }
 
+  const loadError = saved.error && <p className="highlight-instruction" role="status">Couldn’t load highlights.{' '}
+    <button className="text-link" type="button" onClick={saved.retry}>Retry</button>
+  </p>;
+
   return <>
     <div className="lesson-highlight-tools" data-tour-anchor="highlight-tools">
       <button type="button" className="button secondary" aria-pressed={selecting} disabled={!path || !saved.data || saving}
@@ -208,16 +212,18 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
       </>}
       {status && <p className="highlight-instruction" role="status">{status}</p>}
       {error && <p className="error highlight-instruction" role="alert">{error}</p>}
-      {saved.error && <p className="highlight-instruction" role="status">Couldn’t load highlights.{' '}
-        <button className="text-link" onClick={saved.retry}>Retry</button>
-      </p>}
+      {tourIndex === undefined && loadError}
     </div>
     <div className="lesson-content" ref={content}><LessonText lesson={lesson} highlights={saved.data ?? []} /></div>
     {tourIndex !== undefined && <TourDialog label="Highlight tour" steps={highlightSteps} index={tourIndex}
       finishLabel="Try highlighting" ready={Boolean(saved.data)} onStep={setTourIndex} onSkip={closeHighlightTour} onFinish={() => {
         closeHighlightTour();
         beginSelection();
-      }} />}
+      }}>
+      {tourIndex === highlightSteps.length - 1 && !saved.data && (
+        loadError || <p className="highlight-instruction" role="status">Loading highlights…</p>
+      )}
+    </TourDialog>}
   </>;
 }
 
