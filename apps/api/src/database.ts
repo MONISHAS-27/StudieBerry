@@ -48,6 +48,9 @@ export function openSqliteFile(path: string) {
     if (!trackingColumns.some(({ name }) => name === 'recall_format')) {
       db.exec('ALTER TABLE journal_tracking_rounds ADD COLUMN recall_format TEXT');
     }
+    if (!trackingColumns.some(({ name }) => name === 'push_count')) {
+      db.exec('ALTER TABLE journal_tracking_rounds ADD COLUMN push_count INTEGER NOT NULL DEFAULT 0');
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

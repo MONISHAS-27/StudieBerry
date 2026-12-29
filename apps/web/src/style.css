@@ -289,50 +289,48 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 }
 .tracking-form .tracking-notification-option { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .tracking-notification-option input { width: 17px; height: 17px; accent-color: var(--accent); }
-.journal-timesheet { max-width: 1360px; }
+.journal-timesheet { max-width: 780px; margin-inline: auto; }
 .journal-timesheet > .text-link { margin-bottom: 14px; }
-.timesheet-timeline { padding: clamp(12px, 2.5vw, 22px); }
+.journal-timesheet :is(h1, h2) { font-family: Georgia, serif; letter-spacing: -.025em; }
+.timesheet-timeline { padding: clamp(14px, 2.5vw, 22px); background: #fcf7f7; }
 .timesheet-timeline > .section-heading { flex-wrap: wrap; gap: 8px; }
-.timesheet-timeline h2, .timesheet-notes h2 { font-size: 19px; }
+.timesheet-timeline h2, .timesheet-notes h2 { font-size: clamp(20px, 2.4vw, 24px); }
 .timesheet-total { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .timesheet-total svg, .timesheet-total strong { color: var(--accent-deep); }
-.timesheet-chart { display: flex; align-items: end; gap: 12px; }
-.timesheet-day-marker { display: flex; align-items: center; gap: 7px; min-height: 34px; color: var(--muted); font-size: 12px; }
-.timesheet-day-marker strong { color: var(--ink); }
-.timesheet-chart-body { flex: 1; min-width: 0; }
-.timesheet-axis { display: flex; justify-content: space-between; margin-bottom: 5px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.timesheet-blocks { display: flex; min-height: 34px; overflow: hidden; border-radius: 20px; background: #f1edf0; }
-.timesheet-block {
-  flex: 0 0 auto; min-width: 0; overflow: hidden; border-radius: 20px; color: #fff;
-  background: var(--timeline-tone, #6e7584); font-size: 12px; font-weight: 700; line-height: 34px;
-}
-.timesheet-block span { display: block; padding-inline: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.timesheet-timeline [data-tone="0"] { --timeline-tone: #584fc0; }
-.timesheet-timeline [data-tone="1"] { --timeline-tone: #ae3a55; }
+.timesheet-timeline [data-tone="0"] { --timeline-tone: #9578e0; }
+.timesheet-timeline [data-tone="1"] { --timeline-tone: #cb6484; }
 .timesheet-timeline [data-tone="2"] { --timeline-tone: #276a73; }
 .timesheet-timeline [data-tone="3"] { --timeline-tone: #8b5716; }
 .timesheet-timeline [data-tone="4"] { --timeline-tone: #3454a1; }
 .timesheet-timeline [data-tone="5"] { --timeline-tone: #79336e; }
-.timesheet-activities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr)); gap: 9px 18px; margin-top: 15px; }
-.timesheet-activities li { min-width: 0; font-size: 13px; }
-.timesheet-activity-name { display: flex; align-items: baseline; gap: 7px; overflow-wrap: anywhere; }
-.timesheet-activity-name i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--timeline-tone); }
-.timesheet-activities li > span { margin-inline-start: 15px; color: var(--muted); font-size: 12px; }
+.timesheet-activities { margin-top: 14px; }
+.timesheet-activities li { display: grid; grid-template-columns: 9ch 10px minmax(0, 1fr); column-gap: clamp(10px, 2vw, 18px); font-size: 14px; }
+.timesheet-start { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.timesheet-marker { position: relative; }
+.timesheet-marker::after { content: ''; position: absolute; top: .4em; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--timeline-tone); }
+.timesheet-activities li:not(:last-child) .timesheet-marker::before {
+  content: ''; position: absolute; top: .4em; bottom: -.4em; left: 4px; width: 2px; background: #ebc9d4;
+}
+.timesheet-activity { overflow-wrap: anywhere; }
+.timesheet-activities li:not(:last-child) .timesheet-activity { padding-bottom: 13px; }
+.timesheet-activity > span { display: block; color: var(--muted); font-size: 13px; }
+.timesheet-empty { margin-top: 12px; }
 .timesheet-open-tracking { margin-top: 12px; }
 .timesheet-notes { margin-top: 24px; }
-.timesheet-notes ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; margin-top: 10px; }
-.timesheet-note-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 5px; }
+.timesheet-notes h2 { margin-bottom: 10px; }
+.timesheet-note-heading {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px;
+  padding: 8px 15px; border-bottom: 1px solid #dcc7af; background: #f9efea;
+}
 .timesheet-note-heading h3 { font-size: 14px; overflow-wrap: anywhere; }
 .timesheet-note-heading time { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.timesheet-notes .diary-page-paper { min-height: calc(3 * var(--ruling)); }
+.timesheet-notes .diary-page-paper { min-height: calc(4 * var(--ruling)); }
+.timesheet-notes .diary-page-edge[aria-disabled="true"] { cursor: default; opacity: .45; }
 .tracking-form .recall-editor-label { color: var(--ink); font-weight: 650; }
 .recall-editor-label small { color: var(--muted); font-size: 13px; font-weight: 450; }
 @media (max-width: 520px) {
   .journal-toolbar { flex-wrap: wrap; }
   .journal-toolbar > .journal-tracking { margin-inline-start: 0; }
-  .timesheet-day-marker { flex-direction: column; align-items: start; justify-content: center; gap: 0; }
-  .timesheet-chart { gap: 8px; }
-  .timesheet-axis { font-size: 10px; }
 }
 .diary-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr); gap: 16px; align-items: start; }
 .diary-standalone .diary-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.58fr); gap: 16px; }
@@ -444,7 +442,7 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 }
 .diary-page-previous { left: 0; }
 .diary-page-next { right: 0; }
-.diary-page-edge:enabled:hover::before { background: var(--accent-soft); border-color: var(--field-line); }
+.diary-page-edge:enabled:not([aria-disabled="true"]):hover::before { background: var(--accent-soft); border-color: var(--field-line); }
 .diary-page-edge:focus-visible { outline-offset: -3px; }
 .diary-page-number { margin: 12px 0 10px; color: var(--muted); font-size: 13px; text-align: center; }
 .diary-message:not(:empty) { margin-top: 8px; color: var(--accent-deep); font-size: 14px; }
