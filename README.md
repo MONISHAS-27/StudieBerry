@@ -4,6 +4,12 @@ StudieBerry helps a beginner decide what to study today, practice it, and see th
 
 See the [Python study plan](docs/demo/python-study-plan.png), [dashboard with example chart data](docs/demo/learning-dashboard.png), and [mobile TNPSC lesson](docs/demo/tnpsc-mobile-lesson.png) from the release demo.
 
+## Why I built StudieBerry
+
+I struggle to decide what to study next and to stay focused once I start. When I get distracted, I want an easy way to get back on track and remember where I left off. I also wanted one place to track my study sessions and other activities, and to write down what I did each day.
+
+I built StudieBerry so I could turn a study goal and the time I have into a plan for what to do next. [BerryTrack](#journal-tracking-and-recall) records my sessions and gives me timed recall prompts to help me refocus. [Study Journal](#keep-a-study-journal) gives me a place to record what I did and revisit it later.
+
 ## Run the release
 
 Use Node.js 24 LTS to develop StudieBerry. The runnable ZIP also supports Node.js 22.12 or newer within the 22.x line. Extract the ZIP and run these commands in the folder containing `package.json`. The ZIP includes both source trees and the production build.
