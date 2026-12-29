@@ -33,6 +33,53 @@ test('prefills a custom subject from search and preserves the form when AI is un
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+test('shows highlighting in a lesson preview and enables it after adding the course', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 812 });
+  const created = await page.request.post('/api/classrooms', {
+    data: { subjectId: 'python', goal: 'Learn Python variables', dailyMinutes: 15 },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  const coursePath = `/classrooms/${id}`;
+  const detail = await (await page.request.get(`/api${coursePath}`)).json();
+  let draft = true;
+  // Use the draft and add-to-classroom responses with a fixture lesson so this test requires no live AI.
+  await page.route(`**/api${coursePath}`, (route) => route.fulfill({ json: { ...detail, source: null, draft } }));
+  await page.route(`**/api${coursePath}/add`, (route) => {
+    expect(route.request().method()).toBe('POST');
+    draft = false;
+    return route.fulfill({ json: { ...detail, source: null, draft } });
+  });
+  const highlightRequests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/highlights')) highlightRequests.push(request.method());
+  });
+
+  await page.goto(`${coursePath}/lessons/python-1`);
+  const highlight = page.getByRole('button', { name: 'Highlight', exact: true });
+  await expect(highlight).toBeVisible();
+  await expect(highlight).toBeDisabled();
+  await expect(highlight).toHaveAccessibleDescription('Add this course to your classroom to enable highlighting.');
+  await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(highlightRequests).toEqual([]);
+
+  await page.getByRole('link', { name: 'Back to draft' }).click();
+  await page.getByRole('button', { name: 'Add to classroom' }).click();
+  await expect(page.getByText('Course added to your classrooms.')).toBeVisible();
+  await page.getByRole('link', { name: /Variables and types/ }).click();
+  await expect(highlight).toBeEnabled();
+  await highlight.click();
+  const explanation = page.locator('[data-highlight-block="explanation"]');
+  const selected = await explanation.evaluate((block) => {
+    window.getSelection()?.selectAllChildren(block);
+    return block.textContent ?? '';
+  });
+  await page.getByRole('button', { name: 'Save highlights' }).click();
+  await expect(explanation.locator('mark')).toHaveText(selected);
+  expect(highlightRequests).toEqual(['GET', 'POST']);
+});
+
 test('studies Python and sees persisted activity on the dashboard', async ({ page }) => {
   await createLearner(page, 'python@example.com');
   await page.goto('/');

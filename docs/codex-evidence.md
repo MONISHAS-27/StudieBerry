@@ -418,6 +418,12 @@ The user asked to repeat an unanswered recall twice at five-minute intervals. Th
 
 Type checks, the Vercel build, 52 local tests with PostgreSQL, and all 14 Chromium scenarios passed. Tests covered duplicate wakes, delivery retries, sign-out, reopening the popup, retaining a draft, and stopping after two follow-ups. A separate Chromium check delivered three simulated pushes to the production service worker and verified that each updated the same alert with re-alerting enabled. Live push provider delivery was not tested. [Scheduler test](../apps/api/test/journal-tracking.test.ts) · [Browser scenario](../tests/learner.spec.ts)
 
+## Highlighting in lesson previews
+
+The user asked to show Highlight in generated lessons and enable it after adding the course to a classroom. Generated previews show the disabled control with instructions for enabling it. The existing highlight editor and storage are available after the course is added. Based on `004f021`. [Lesson highlight toolbar](../apps/web/src/lesson-highlights.tsx)
+
+Type checks, the production build, 51 local tests, and all 14 Chromium scenarios passed. The PostgreSQL import test was skipped because the run did not supply a test database. The new scenario used a lesson fixture at 320px, verified that previews made no highlight requests, and saved a highlight after adding the course. [Browser scenario](../tests/learner.spec.ts)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
