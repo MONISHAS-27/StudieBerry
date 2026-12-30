@@ -2,17 +2,17 @@ import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plu
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from './account';
-import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary } from './api';
+import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary, type DiaryToday } from './api';
+import { indiaDay } from './india-date';
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
-import { JournalTracker } from './journal-tracking';
+import { JournalTracker, type TrackingStatus } from './journal-tracking';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
 import { setTourPreference, tourPreference } from './tour-state';
-import { useData } from './use-data';
+import { useStudyRead, type DataRead } from './use-data';
 
 const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeZone: 'UTC' });
 const entryDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', dateStyle: 'short' });
 const indiaTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const arrowDays: Record<string, number | undefined> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -27,13 +27,19 @@ function noteCount(count: number) {
   return `${count} ${count === 1 ? 'note' : 'notes'}`;
 }
 
-export default function StudyDiary({ today = indiaDate.format(Date.now()), standalone = false }: { today?: string; standalone?: boolean }) {
+export default function StudyDiary({ today: localToday = indiaDay(), standalone = false, initial, tracking }: {
+  today?: string; standalone?: boolean; initial?: DataRead<DiaryToday>; tracking?: DataRead<TrackingStatus>;
+}) {
   const { data: auth } = useAuth();
+  const accountId = auth?.account?.id;
+  const scopedToday = initial?.data?.accountId === accountId ? initial?.data : undefined;
+  const today = scopedToday?.today ?? localToday;
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const requestedDay = standalone ? search.get('day') ?? '' : '';
-  const [selectedDay, setSelectedDay] = useState(() => /^\d{4}-\d{2}-\d{2}$/.test(requestedDay)
-    && Number.isFinite(calendarDate(requestedDay).getTime()) ? requestedDay : today);
+  const [selection, setSelectedDay] = useState(() => /^\d{4}-\d{2}-\d{2}$/.test(requestedDay)
+    && Number.isFinite(calendarDate(requestedDay).getTime()) ? requestedDay : undefined);
+  const selectedDay = selection ?? today;
   const [drafts, setDrafts] = useState<Record<string, { title?: string; content?: JournalContent } | undefined>>({});
   const [view, setView] = useState<NotebookView>({});
   const [reminder, setReminder] = useState<{ id: string; time: ReminderTime }>();
@@ -62,10 +68,15 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const monthEnd = new Date(first);
   monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
   const monthDays = Array.from({ length: monthEnd.getUTCDate() }, (_, index) => `${month}-${String(index + 1).padStart(2, '0')}`);
-  const monthData = useData<DiaryDayCount[]>(`/diary?month=${month}`);
-  const savedEntries = useData<DiaryEntrySummary[]>(standalone ? `/diary/entries?month=${month}` : null);
+  const monthFromToday = initial && month === today.slice(0, 7);
+  const dayFromToday = initial && selectedDay === today;
+  const scope = accountId ?? 'guest';
+  const monthRead = useStudyRead<DiaryDayCount[]>(monthFromToday ? null : `/diary?month=${month}`, scope, accountId);
+  const savedEntries = useStudyRead<DiaryEntrySummary[]>(standalone ? `/diary/entries?month=${month}` : null, scope, accountId);
   const dayPath = `/diary/${selectedDay}`;
-  const dayData = useData<DiaryEntry[]>(dayPath);
+  const dayRead = useStudyRead<DiaryEntry[]>(dayFromToday ? null : dayPath, scope, accountId);
+  const monthData = monthFromToday && initial ? { ...initial, data: scopedToday?.counts } : monthRead;
+  const dayData = dayFromToday && initial ? { ...initial, data: scopedToday?.entries } : dayRead;
   const counts = new Map(monthData.data?.map(({ day, count }) => [day, count]));
   const entries = dayData.data ?? [];
   // The API returns each day's entries in save order, including notes saved before the redesign.
@@ -80,13 +91,12 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   const noteTooLong = content.note.length > 4000;
   const title = drafts[draftKey]?.title ?? editingEntry?.title ?? '';
   const busy = pending !== undefined;
-  const currentIndiaDate = indiaDate.format(reminderClock);
+  const currentIndiaDate = indiaDay(reminderClock);
   const reminderDateAllowed = selectedDay >= today && selectedDay >= currentIndiaDate;
   const earliestTime = selectedDay === currentIndiaDate ? indiaTime.format(reminderClock + 60_000) : undefined;
   const noTimesToday = earliestTime === '00:00';
   const canSchedule = auth?.mailConfigured && auth.account?.emailVerified;
   const canChooseTime = canSchedule && !noTimesToday;
-  const accountId = auth?.account?.id;
   const showReminderTip = accountId && canChooseTime && reminderLabel === 'Set reminder' && !reminderTipSeen && !tourPreference(accountId, 'reminder');
   const reminderId = reminder?.id;
   const timeToSave = reminder ? reminderTimeValue(reminder.time) : '';
@@ -98,13 +108,6 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
       focusSelected.current = false;
     }
   }, [selectedDay]);
-
-  useEffect(() => {
-    if (showEditor && focusEditor.current) {
-      editor.current?.focus();
-      focusEditor.current = false;
-    }
-  }, [showEditor]);
 
   useEffect(() => {
     if (focusPaper.current && notebookPaper.current) {
@@ -179,6 +182,19 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
     setDrafts((current) => ({ ...current, [draftKey]: undefined }));
   }
 
+  function updateEntries(updated: DiaryEntry[], noteChanged: boolean) {
+    const counts = monthData.data;
+    const updatedCounts = counts && noteChanged
+      ? [...counts.filter(({ day }) => day !== selectedDay), { day: selectedDay, count: updated.length }]
+      : counts;
+    if (dayFromToday && initial && scopedToday) {
+      initial.update({ ...scopedToday, entries: updated, counts: updatedCounts ?? scopedToday.counts });
+    } else {
+      dayRead.update(updated);
+      if (!monthFromToday && updatedCounts && noteChanged) monthRead.update(updatedCounts);
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!dayData.data || !content.note.trim() || noteTooLong || busy) return;
@@ -187,15 +203,9 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
     setMessage('');
     try {
       const updatedEntries = await api<DiaryEntry[]>(editingId ? `${dayPath}/${editingId}` : dayPath, {
-        method: editingId ? 'PUT' : 'POST', body: { note: content.note, format: content.format, title },
+        method: editingId ? 'PUT' : 'POST', accountId, body: { note: content.note, format: content.format, title },
       });
-      dayData.update(updatedEntries);
-      if (monthData.data) {
-        monthData.update([...monthData.data.filter(({ day }) => day !== selectedDay), { day: selectedDay, count: updatedEntries.length }]);
-      } else {
-        monthData.retry();
-      }
-      if (standalone) savedEntries.retry();
+      updateEntries(updatedEntries, true);
       clearDraft();
       setView({ entryId: editingId ?? updatedEntries.at(-1)?.id });
       setMessage(editingId ? 'Note updated.' : 'Note saved.');
@@ -212,8 +222,8 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
     setMessage('');
     setReminderError('');
     try {
-      const entries = await api<DiaryEntry[]>(`${dayPath}/${id}/reminder`, { method: 'PUT', body: { time } });
-      dayData.update(entries);
+      const entries = await api<DiaryEntry[]>(`${dayPath}/${id}/reminder`, { method: 'PUT', accountId, body: { time } });
+      updateEntries(entries, false);
       reminderDialog.current?.close();
       setReminder(undefined);
       setMessage(time === null ? 'Reminder removed.' : 'Reminder saved.');
@@ -227,7 +237,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
   return <section className={`study-diary ${standalone ? 'diary-standalone' : 'panel'}`} id="study-diary" aria-labelledby="study-diary-heading">
     <div className="journal-toolbar">
       <h2 id="study-diary-heading" className={standalone ? 'sr-only' : undefined}>Study Journal</h2>
-      {auth?.account && <JournalTracker />}
+      {accountId && <JournalTracker accountId={accountId} initial={tracking} />}
     </div>
     <div className="diary-layout">
       <div className="diary-sidebar">
@@ -298,6 +308,10 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
               setDrafts((current) => ({ ...current, [draftKey]: { ...current[draftKey], title: value } }));
             }} />
           <JournalEditor content={content} editorRef={editor} label={editingId ? 'Edit note' : 'Add a note'} disabled={busy}
+            onReady={() => {
+              if (focusEditor.current) editor.current?.focus();
+              focusEditor.current = false;
+            }}
             onChange={(value) => setDrafts((current) => ({ ...current, [draftKey]: { ...current[draftKey], content: value } }))} />
           {noteTooLong && <p className="error" role="alert">Entries can contain up to 4,000 characters.</p>}
           {error && <p className="error" role="alert">{error}</p>}
@@ -338,7 +352,7 @@ export default function StudyDiary({ today = indiaDate.format(Date.now()), stand
                   setReminderTipSeen(true);
                 }
                 const now = Date.now();
-                const defaultTime = selectedDay === indiaDate.format(now) ? indiaTime.format(now + 60_000) : '18:00';
+                const defaultTime = selectedDay === indiaDay(now) ? indiaTime.format(now + 60_000) : '18:00';
                 setReminderClock(now);
                 setReminder({ id: entry.id, time: readReminderTime((!entry.reminderSent && entry.reminderTime) || defaultTime) });
                 setReminderError('');

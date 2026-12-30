@@ -1,3 +1,7 @@
+import { invalidateStudyReads } from './read-cache';
+
+export const sessionChannel = 'studieberry:session';
+
 export interface Subject {
   id: string;
   title: string;
@@ -64,7 +68,7 @@ export interface DashboardClassroom extends Classroom {
   lessonProgress: { date: string; completed: number; completedOnDay: number }[];
   quizMarks: { date: string; attempt: number; score: number }[];
 }
-export interface Dashboard { classrooms: DashboardClassroom[]; days: ActivityDay[]; quizPassMark: number }
+export interface Dashboard { accountId: string; classrooms: DashboardClassroom[]; days: ActivityDay[]; quizPassMark: number }
 export interface DiaryDayCount { day: string; count: number }
 export type DiaryFormat = { insert: string; attributes?: { bold?: true; italic?: true; list?: 'bullet' | 'ordered' } }[];
 export interface DiaryEntry {
@@ -76,6 +80,7 @@ export interface DiaryEntry {
   reminderSent: boolean;
 }
 export interface DiaryEntrySummary { id: string; day: string; title: string }
+export interface DiaryToday { accountId: string; today: string; counts: DiaryDayCount[]; entries: DiaryEntry[] }
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -83,17 +88,40 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, options?: { method?: 'POST' | 'PUT' | 'DELETE'; body?: object; signal?: AbortSignal }): Promise<T> {
-  const response = await fetch(`/api${path}`, options?.method ? {
-    method: options.method,
-    headers: { 'Content-Type': 'application/json' },
-    body: options.method === 'DELETE' ? undefined : JSON.stringify(options.body ?? {}),
-    signal: options.signal,
-  } : { signal: options?.signal });
+export async function api<T>(path: string, options?: {
+  method?: 'POST' | 'PUT' | 'DELETE'; body?: object; signal?: AbortSignal; accountId?: string;
+}): Promise<T> {
+  const headers = new Headers();
+  if (options?.method) headers.set('Content-Type', 'application/json');
+  if (options?.accountId) headers.set('X-StudieBerry-Account', options.accountId);
+  const response = await fetch(`/api${path}`, {
+    method: options?.method,
+    headers,
+    body: options?.method && options.method !== 'DELETE' ? JSON.stringify(options.body ?? {}) : undefined,
+    signal: options?.signal,
+  });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { message?: string } | null;
     throw new ApiError(body?.message ?? 'Something went wrong. Try again.', response.status);
   }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  if (options?.method) {
+    if (/^\/auth\/(signup|signin|signout|reset-password)$/.test(path)) {
+      invalidateStudyReads();
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel(sessionChannel);
+        channel.postMessage(null);
+        channel.close();
+      }
+    }
+    if (path.startsWith('/classrooms') && !/\/(prepare-next|highlights|study-plan)$/.test(path)) {
+      invalidateStudyReads((readPath) => readPath === '/dashboard');
+    }
+    const diaryDay = /^\/diary\/(\d{4}-\d{2}-\d{2})(?:\/|$)/.exec(path)?.[1];
+    if (diaryDay) {
+      const month = diaryDay.slice(0, 7);
+      invalidateStudyReads((readPath) => readPath === '/diary/today' || readPath === `/diary/${diaryDay}`
+        || readPath === `/diary?month=${month}` || readPath === `/diary/entries?month=${month}`);
+    }
+  }
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
 }

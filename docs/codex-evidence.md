@@ -23,6 +23,21 @@ The intermediate stage names below describe the work performed. Confirm the orga
 
 The API planner used `gpt-4.1-mini` in the live verification attempt below. The Codex development interface did not expose a verifiable model and reasoning-effort record for the earlier work. Add those settings from the original sessions where they are visible.
 
+## Dashboard performance update
+
+The user asked “why studieberry project is very slow analyze it”, then requested “Give complete fix plan” and approved implementation with “ok implement”. The benchmark compared the working changes with commit `61c9bbd`. It used production builds, fresh Chromium contexts at 390 × 844, a SQLite fixture with five built-in and five generated classrooms, and a 250 ms delay on each API GET. AI generation was disabled. Each build ran ten times with the order alternating.
+
+| Measurement | Baseline | Updated |
+| --- | ---: | ---: |
+| Median navigation to classroom list | 858 ms | 539 ms |
+| Median navigation to journal editor | 1,474 ms | 849 ms |
+| Gzipped dashboard JavaScript before the separate editor chunk | 301 kB | 119 kB |
+| Gzipped JavaScript including the editor | 301 kB | 181 kB |
+| Dashboard SQL calls for the ten-classroom fixture, including authentication | 20 | 5 |
+| Courses SQL calls for the same fixture, including authentication | 27 | 4 |
+
+The learner tests cover parallel loading, cache reuse and invalidation, rejected progress from a previous account, expired sessions, and saved formatting. The database tests check quiz ordering and fixed query budgets on SQLite and PostgreSQL, including attempt IDs above JavaScript’s safe integer range. Lint, the Vercel build, 55 automated tests, and 18 Chromium tests passed. A local production packaging check rejected a missing schema, accepted two runs of the release migration, and served cold and warm health checks from the packaged function using a read-only PostgreSQL connection. Live Vercel deployment and production timing were unavailable in the task environment.
+
 ## Demo
 
 1. Open the catalog, create a Python classroom, set a 15-minute budget, and generate a plan. [Study plan in Chromium](demo/python-study-plan.png)

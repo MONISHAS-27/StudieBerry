@@ -1,10 +1,11 @@
 import { BadgeCheck, BookOpen, Check, CircleCheck, Eye, EyeOff, Mail, Pencil, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { api, ApiError } from './api';
+import { api, ApiError, sessionChannel } from './api';
+import { invalidateStudyReads } from './read-cache';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
 import { setTourPreference, tourPreference, type TourRouteState } from './tour-state';
-import { useData } from './use-data';
+import { useData, useStudyRead, type DataRead } from './use-data';
 
 interface Account {
   id: string;
@@ -18,41 +19,51 @@ interface AuthStatus {
   mailConfigured: boolean;
 }
 
-const AuthContext = createContext<ReturnType<typeof useData<AuthStatus>> | null>(null);
+const AuthContext = createContext<DataRead<AuthStatus> | null>(null);
 const emailVerificationChannel = 'studieberry:email-verification';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const displayNameMaxLength = 80;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const auth = useData<AuthStatus>('/auth/me');
+  const auth = useStudyRead<AuthStatus>('/auth/me', 'session');
   const { data, update } = auth;
   const account = data?.account;
 
   useEffect(() => {
-    if (!account || account.emailVerified) return;
-    const accountId = account.id;
+    if (!data) return;
     let active = true;
-    const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(emailVerificationChannel);
+    let pending = false;
+    const channels = typeof BroadcastChannel === 'undefined' ? [] :
+      [new BroadcastChannel(emailVerificationChannel), new BroadcastChannel(sessionChannel)];
 
-    async function checkVerification() {
-      const status = await api<AuthStatus>('/auth/me').catch(() => undefined);
-      if (active && status?.account?.emailVerified && status.account.id === accountId) update(status);
+    async function refresh() {
+      if (pending) return;
+      pending = true;
+      const status = await api<AuthStatus>('/auth/me', { signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
+      pending = false;
+      if (!active || !status) return;
+      if (status.account?.id !== account?.id) {
+        invalidateStudyReads();
+        update(status);
+      } else if (status.account?.emailVerified !== account?.emailVerified) {
+        update(status);
+      }
     }
 
     function checkWhenVisible() {
-      if (!document.hidden) void checkVerification();
+      if (!document.hidden) void refresh();
     }
 
-    channel?.addEventListener('message', checkVerification);
+    for (const channel of channels) channel.addEventListener('message', refresh);
     window.addEventListener('focus', checkWhenVisible);
     document.addEventListener('visibilitychange', checkWhenVisible);
     return () => {
       active = false;
-      channel?.close();
+      for (const channel of channels) channel.close();
       window.removeEventListener('focus', checkWhenVisible);
       document.removeEventListener('visibilitychange', checkWhenVisible);
     };
-  }, [account, update]);
+  }, [account, data, update]);
 
   return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>;
 }

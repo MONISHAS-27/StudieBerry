@@ -5,6 +5,9 @@ const { dirname, join, resolve } = require('node:path');
 
 async function main() {
   const root = resolve(__dirname, '..');
+  if (process.env.VERCEL_ENV === 'production') {
+    execFileSync(process.execPath, [join(root, 'apps/api/dist/migrate-postgres.js'), '--check'], { cwd: root, stdio: 'inherit' });
+  }
   const output = join(root, '.vercel/output');
   const fn = join(output, 'functions/api.func');
   const handler = 'apps/api/dist/vercel.js';

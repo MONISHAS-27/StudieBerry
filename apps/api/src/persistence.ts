@@ -106,6 +106,8 @@ async function postgresTransaction<T>(pool: Pool, work: (client: PoolClient) => 
   }
 }
 
+const postgresSchemaVersion = 5;
+
 async function initializePostgres(pool: Pool) {
   await postgresTransaction(pool, async (client) => {
     await client.query('SELECT pg_advisory_xact_lock(1948491071)');
@@ -159,13 +161,29 @@ async function initializePostgres(pool: Pool) {
 export interface PostgresOptions {
   maxConnections?: number;
   attachPool?: (pool: Pool) => void;
+  schema?: 'migrate' | 'verify';
+  onSchemaCheck?: (milliseconds: number) => void;
 }
 
 export async function openPostgres(connectionString: string, options: PostgresOptions = {}): Promise<Database> {
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 10_000, max: options.maxConnections });
   pool.on('error', () => new Logger('PostgreSQL').error('An idle PostgreSQL connection failed.'));
   try {
-    await initializePostgres(pool);
+    if (options.schema === 'verify') {
+      const start = performance.now();
+      try {
+        const { rows: [schema] } = await pool.query<{ version: number }>(
+          'SELECT version FROM studieberry_schema_migrations ORDER BY version DESC LIMIT 1',
+        );
+        if ((schema?.version ?? 0) < postgresSchemaVersion) throw new Error('StudieBerry database migration required.');
+      } catch (error) {
+        if ((error as { code?: string }).code === '42P01') throw new Error('StudieBerry database migration required.', { cause: error });
+        throw error;
+      }
+      options.onSchemaCheck?.(performance.now() - start);
+    } else {
+      await initializePostgres(pool);
+    }
     options.attachPool?.(pool);
   } catch (error) {
     await pool.end();

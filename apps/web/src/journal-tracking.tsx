@@ -5,14 +5,14 @@ import { api, type DiaryFormat } from './api';
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
 import { registerRecallNotifications, supportsRecallNotifications } from './tracking-push';
 import type { TourRouteState } from './tour-state';
-import { useData } from './use-data';
+import { useData, type DataRead } from './use-data';
 
 type Round = {
   id: string; day: string; activity: string; intervalMinutes: number;
   startedAt: number; dueAt: number; finishedAt: number | null; recallNote: string | null;
   recallFormat?: DiaryFormat;
 };
-type TrackingStatus = {
+export type TrackingStatus = {
   round: Round | null; serverNow: number; recallFollowUps?: number[]; pushAvailable: boolean; notificationScheduled: boolean;
 };
 type DayTracking = { rounds: Round[]; serverNow: number; startAt: number; endAt: number };
@@ -33,8 +33,9 @@ function duration(milliseconds: number) {
   return minutes ? `${minutes} min` : `${seconds} sec`;
 }
 
-export function JournalTracker() {
-  const tracking = useData<TrackingStatus>('/tracking/active');
+export function JournalTracker({ accountId, initial }: { accountId: string; initial?: DataRead<TrackingStatus> }) {
+  const current = useData<TrackingStatus>(initial ? null : '/tracking/active', 15_000, accountId);
+  const tracking = initial ?? current;
   const location = useLocation();
   const navigate = useNavigate();
   const tourState = location.state as TourRouteState | null;
@@ -57,9 +58,10 @@ export function JournalTracker() {
   const title = useId();
   const round = tracking.data?.round;
   const serverNow = tracking.data?.serverNow;
+  const receivedAt = tracking.receivedAt;
   const followUps = tracking.data?.recallFollowUps;
   const updateTracking = tracking.update;
-  const offset = useMemo(() => serverNow === undefined ? 0 : serverNow - Date.now(), [serverNow]);
+  const offset = serverNow === undefined || receivedAt === undefined ? 0 : serverNow - receivedAt;
   const remaining = round ? Math.max(0, round.dueAt - now - offset) : 0;
   const due = Boolean(round && remaining === 0);
   const canNotify = Boolean(tracking.data?.pushAvailable && supportsRecallNotifications());
@@ -105,7 +107,7 @@ export function JournalTracker() {
       timers.push(window.setTimeout(async () => {
         if (document.hidden || Date.now() + offset >= time + interval) return;
         // Another device may have answered while this journal was open.
-        const latest = await api<TrackingStatus>('/tracking/active').catch(() => undefined);
+        const latest = await api<TrackingStatus>('/tracking/active', { accountId }).catch(() => undefined);
         if (!active || document.hidden) return;
         if (latest && latest.round?.id !== round.id) {
           dialog.current?.close();
@@ -122,7 +124,7 @@ export function JournalTracker() {
       active = false;
       timers.forEach((timer) => window.clearTimeout(timer));
     };
-  }, [round, followUps, offset, busy, duringTour, updateTracking]);
+  }, [round, followUps, offset, busy, duringTour, updateTracking, accountId]);
 
   const openStart = useCallback(() => {
     setMinutes('30');
@@ -157,7 +159,7 @@ export function JournalTracker() {
       const wantsPush = notify && canNotify;
       const pushId = wantsPush ? await registerRecallNotifications().catch(() => undefined) : undefined;
       const updated = await api<TrackingStatus>('/tracking/start', {
-        method: 'POST', body: { id: startId.current, intervalMinutes: Number(minutes), activity, pushId },
+        method: 'POST', accountId, body: { id: startId.current, intervalMinutes: Number(minutes), activity, pushId },
       });
       setNow(Date.now());
       tracking.update(updated);
@@ -176,7 +178,7 @@ export function JournalTracker() {
     setError('');
     try {
       const updated = await api<TrackingStatus>(`/tracking/rounds/${round.id}/finish`, {
-        method: 'POST', body: { ...recall, ...(keepGoing && { nextId: crypto.randomUUID() }) },
+        method: 'POST', accountId, body: { ...recall, ...(keepGoing && { nextId: crypto.randomUUID() }) },
       });
       setNow(Date.now());
       tracking.update(updated);

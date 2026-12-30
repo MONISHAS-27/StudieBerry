@@ -16,6 +16,7 @@
     "build": "npm run build -w @studieberry/api && npm run build -w @studieberry/web",
     "build:vercel": "npm run build && node scripts/build-vercel.cjs",
     "start": "node scripts/run-api.cjs",
+    "db:migrate": "node --env-file-if-exists=.env apps/api/dist/migrate-postgres.js",
     "db:import-sqlite": "node --experimental-sqlite --env-file-if-exists=.env apps/api/dist/import-sqlite.js"
   },
   "devDependencies": {
