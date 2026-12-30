@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Module,
-  Param, Post, Put, Query, Req, Res,
+  Param, Post, Put, Query, Req, Res, UnauthorizedException,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
@@ -97,12 +97,18 @@ function validate<T>(schema: z.ZodType<T>, input: unknown): T {
   return result.data;
 }
 
+function checkAccount(req: Request, accountId: string | undefined) {
+  const expected = req.get('X-StudieBerry-Account');
+  if (expected && expected !== accountId) throw new UnauthorizedException('Your sign-in changed. Reload and try again.');
+}
+
 @Controller('api')
 class LearningController {
   constructor(@Inject(Learning) private learning: Learning, @Inject(Accounts) private accounts: Accounts) {}
 
   private async session(req: Request, res: Response) {
     const account = await this.accounts.current(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account?.id);
     if (account) return account.session_id;
     const candidate = requestCookie(req, SESSION_COOKIE);
     const session = await this.learning.session(candidate);
@@ -251,9 +257,13 @@ class LearningController {
   }
 
   @Get('dashboard')
-  async dashboard(@Req() req: Request) {
+  async dashboard(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const start = performance.now();
     const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
-    return this.learning.dashboard(account.session_id);
+    const authorized = performance.now();
+    const dashboard = await this.learning.dashboard(account.session_id);
+    res.append('Server-Timing', `auth;dur=${(authorized - start).toFixed(1)}, dashboard;dur=${(performance.now() - authorized).toFixed(1)}`);
+    return { accountId: account.id, ...dashboard };
   }
 
   @Get('diary')
@@ -264,6 +274,13 @@ class LearningController {
   @Get('diary/entries')
   async diaryEntries(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Query('month') month: unknown) {
     return this.learning.diaryEntries(await this.session(req, res), validate(diaryMonthInput, month));
+  }
+
+  @Get('diary/today')
+  async diaryToday(@Req() req: Request) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account.id);
+    return { accountId: account.id, ...await this.learning.diaryToday(account.session_id) };
   }
 
   @Get('diary/:day')
@@ -364,6 +381,7 @@ class AccountController {
   @Put('diary/:day/:id/reminder')
   async setDiaryReminder(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
     const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account.id);
     return this.reminders.setDiary(account.session_id, validate(diaryDayInput, day), validate(diaryIdInput, id),
       validate(reminderInput, body).time, account.verified_at !== null);
   }
@@ -376,6 +394,7 @@ class TrackingController {
   @Get('active')
   async active(@Req() req: Request) {
     const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account.id);
     return this.tracking.active(account.session_id);
   }
 
@@ -389,6 +408,7 @@ class TrackingController {
   async start(@Req() req: Request, @Body() body: unknown) {
     const login = requestCookie(req, AUTH_COOKIE);
     const account = await this.accounts.require(login);
+    checkAccount(req, account.id);
     return this.tracking.start(account.session_id, login!, validate(trackingStartInput, body));
   }
 
@@ -396,6 +416,7 @@ class TrackingController {
   @HttpCode(200)
   async finish(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
     const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account.id);
     return this.tracking.finish(account.session_id, validate(z.uuid(), id), validate(trackingFinishInput, body));
   }
 

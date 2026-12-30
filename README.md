@@ -184,14 +184,20 @@ Set the following in **Settings → Environment Variables**, selecting **Product
 
 | Variable | Production value |
 | --- | --- |
-| `DATABASE_URL` | Your Neon connection URL with SSL. Use the direct connection for this initial setup because the API runs migrations at initialization. |
+| `DATABASE_URL` | Your pooled Neon connection URL with SSL. The build and API use this connection to check schema readiness. |
 | `APP_BASE_URL` | The actual public HTTPS project domain, such as `https://studieberry.vercel.app`. Use the primary hostname your learners will open. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASS` | Your verified SMTP sender settings. For Gmail use `smtp.gmail.com`, `587`, and a Gmail App Password. |
 | `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Values from your [Upstash QStash](https://upstash.com/docs/qstash/overall/getstarted) account. Both signing keys allow key rotation. |
 | `QSTASH_URL` | Optional. Use the QStash API URL shown by Upstash if it differs from the default. |
 | `CRON_SECRET` | A random secret of at least 16 characters for Vercel to authenticate the daily recovery check. |
 
-Vercel serves the UI and API on the same domain. PostgreSQL is required. Production email credentials should stay out of preview deployments. A preview that needs the API can use a separate Neon database. Verification and password-reset emails use SMTP directly. Scheduled reminders use QStash and the saved reminder times in Asia/Kolkata. A Vercel cron triggers a daily recovery check at 16:00 UTC, around 21:30 India time. QStash handles the individual due times. The first recovery run queues existing reminders for today and tomorrow, then later checks bring future journal reminders into that window as their dates approach.
+Vercel serves the UI and API on the same domain. PostgreSQL is required. Select the Vercel function region closest to the Neon primary and verify the region on a deployment. Use a separate Neon database or branch for previews, and keep production email credentials out of preview deployments.
+
+Before deploying to a fresh database or shipping a schema change, run `npm ci`, `npm run build -w @studieberry/api`, and `npm run db:migrate` from a trusted release environment with that database's direct connection in `MIGRATION_DATABASE_URL`. The migration command is safe to rerun. Configure this connection in the release environment only. The Vercel production build checks the target schema before promotion, and each new API instance performs a read-only schema check. To recover from a blocked build, migrate the target database and retry the deployment. Local and long-running servers still run migrations during startup.
+
+On the preview, verify sign-in, classroom progress, journal writes, and BerryTrack before releasing. Compare warm requests with the first request on a new function instance. `Server-Timing` reports cold initialization and schema check duration, and `/api/dashboard` reports authentication and progress calculation durations. Vercel logs report AI provider duration separately. Use the previous Vercel deployment for rollback. Keep new migrations compatible with the previous release until the rollback window closes.
+
+Verification and password-reset emails use SMTP directly. Scheduled reminders use QStash and the saved reminder times in Asia/Kolkata. A Vercel cron triggers a daily recovery check at 16:00 UTC, around 21:30 India time. QStash handles the individual due times. The first recovery run queues existing reminders for today and tomorrow, then later checks bring future journal reminders into that window as their dates approach.
 
 After configuring the environment, deploy the production branch and check `https://YOUR_PUBLIC_HOST/api/health`. Before turning on production reminders, stop any old server still sending reminders from the same database. To initialize scheduling for reminders that were already saved, call the recovery endpoint once from a shell that has `CRON_SECRET` set privately. You can also retry this call after a scheduler outage.
 

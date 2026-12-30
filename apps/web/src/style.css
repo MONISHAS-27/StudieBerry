@@ -133,7 +133,10 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 5px
 .activity-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
 .activity-legend li { display: flex; align-items: baseline; gap: 5px; overflow-wrap: anywhere; }
 .activity-legend i { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 3px; }
-.chart { width: 100%; height: clamp(162px, 18vw, 230px); margin-top: 8px; overflow: hidden; }
+.chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; height: clamp(162px, 18vw, 230px); margin-top: 8px; }
+.activity-day { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 5px; text-align: center; color: var(--muted); font-size: 11px; }
+.activity-bar { display: flex; flex-direction: column-reverse; align-items: center; border-bottom: 1px solid var(--line); }
+.activity-segment { display: block; width: min(76%, 52px); }
 .activity-empty { font-size: 14px; }
 .activity-details { margin-top: 7px; color: var(--accent); font-size: 13px; }
 .activity-details summary { cursor: pointer; }
@@ -417,7 +420,7 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
   line-height: var(--ruling);
 }
 .diary-page-paper h4 { margin: 0; font-size: inherit; font-weight: 700; line-height: inherit; }
-.diary-page-text, .diary-page-paper .ql-editor { margin: 0; color: inherit; line-height: inherit; white-space: pre-wrap; }
+.diary-page-text, .journal-entry-body :is(p, li) { margin: 0; color: inherit; line-height: inherit; white-space: pre-wrap; }
 :is(.diary-page-paper, .journal-editor) .ql-editor :is(p, li) { color: inherit; line-height: inherit; }
 .diary-page-edge {
   position: absolute;
@@ -495,8 +498,10 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .journal-editor .ql-editor.ql-blank::before { left: 31px; color: var(--muted); }
 .diary-standalone .journal-editor .ql-editor { min-height: calc(10 * var(--ruling)); }
 .journal-entry-body { width: 100%; min-width: 0; }
-.journal-entry-body .ql-container { height: auto; font: inherit; }
-.journal-entry-body .ql-editor { height: auto; padding: 0; text-align: start; }
+.journal-entry-body { text-align: start; overflow-wrap: anywhere; }
+.journal-entry-body :is(ul, ol) { padding-inline-start: 1.5em; }
+.journal-entry-body ul { list-style: disc; }
+.journal-entry-body ol { list-style: decimal; }
 .diary-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
 .footer { display: flex; min-height: 70px; align-items: center; justify-content: center; gap: 7px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -544,7 +549,15 @@ textarea { min-height: 80px; resize: vertical; }
 .roadmap-module + .roadmap-module { margin-top: 20px; }
 .roadmap-module > p { margin: 3px 0 9px; font-size: 13px; }
 .classroom-plan-column { min-width: 0; display: grid; gap: 16px; }
-.course-flowchart { width: 100%; }
+.course-flowchart { display: grid; justify-items: center; margin: 0; padding: 0; list-style: none; }
+.course-flowchart li { display: grid; justify-items: center; gap: 5px; width: min(100%, 380px); }
+.course-flowchart li + li { margin-top: 5px; }
+.course-flowchart li > svg { color: var(--accent); }
+.course-flow-node { display: grid; gap: 2px; width: 100%; padding: 8px 12px; border: 1px solid #a85b8d; border-radius: 10px; background: #f3e7f0; color: var(--ink); text-align: center; overflow-wrap: anywhere; }
+.course-flow-node small { color: var(--muted); }
+.course-flowchart [data-state='Completed'] .course-flow-node { border-color: #9782bb; background: #efe9fb; }
+.course-flowchart [data-state='Locked'] .course-flow-node { border-color: #cdbacd; background: #f9f6fa; }
+.course-flowchart a.course-flow-node:hover { border-color: var(--accent-deep); }
 .roadmap-list small { display: block; color: var(--muted); }
 .roadmap-step { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--muted); font-weight: 700; }
 .roadmap-step.done { background: var(--accent-soft); color: var(--accent); }

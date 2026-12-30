@@ -7,12 +7,20 @@ async function createLearner(page: Page, email: string) {
 
 test('shows the dashboard banner while progress loads and lets the learner retry a stalled request', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-29T12:00:00Z') });
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
-    account: { id: 'slow-dashboard', email: 'dashboard-delay@example.test', displayName: null, emailVerified: true },
-    mailConfigured: false,
+  let releaseAuth!: () => void;
+  const authGate = new Promise<void>((resolve) => { releaseAuth = resolve; });
+  await page.route('**/api/auth/me', async (route) => {
+    await authGate;
+    await route.fulfill({ json: {
+      account: { id: 'slow-dashboard', email: 'dashboard-delay@example.test', displayName: null, emailVerified: true },
+      mailConfigured: false,
+    } });
+  });
+  await page.route('**/api/tracking/active', (route) => route.fulfill({ json: {
+    round: null, serverNow: Date.now(), pushAvailable: false, notificationScheduled: false,
   } }));
   await page.route('**/api/dashboard', (route) => route.fulfill({ json: {
-    classrooms: [], quizPassMark: 2,
+    accountId: 'slow-dashboard', classrooms: [], quizPassMark: 2,
     days: Array.from({ length: 7 }, (_, day) => ({ date: `2026-12-${day + 23}`, lessons: 0, quizzes: 0 })),
   } }));
   let releaseFirstRequest!: () => void;
@@ -23,9 +31,12 @@ test('shows the dashboard banner while progress loads and lets the learner retry
   }, { times: 1 });
 
   try {
-    const dashboardRequest = page.waitForRequest('**/api/dashboard');
+    const dashboardRequest = page.waitForRequest('**/api/dashboard', { timeout: 3000 });
+    const journalRequest = page.waitForRequest('**/api/diary/today', { timeout: 5000 });
     await page.goto('/');
     await dashboardRequest;
+    releaseAuth();
+    await journalRequest;
     await expect(page.getByRole('heading', { name: 'Small bites, Big shine' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Explore courses', exact: true })).toBeVisible();
     await expect(page.getByText('Loading classrooms and progress…')).toBeVisible();
@@ -36,8 +47,43 @@ test('shows the dashboard banner while progress loads and lets the learner retry
     await alert.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('heading', { name: 'My classrooms' })).toBeVisible();
   } finally {
+    releaseAuth();
     releaseFirstRequest();
   }
+});
+
+test('discards progress from the previous account when the dashboard opens during an account change', async ({ page }) => {
+  const today = '2026-12-29';
+  const accountId = 'current-account';
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    account: { id: accountId, email: 'current@example.test', displayName: null, emailVerified: true }, mailConfigured: false,
+  } }));
+  await page.route('**/api/diary/today', (route) => route.fulfill({ json: { accountId, today, counts: [], entries: [] } }));
+  await page.route('**/api/tracking/active', (route) => route.fulfill({ json: {
+    round: null, serverNow: Date.now(), pushAvailable: false, notificationScheduled: false,
+  } }));
+  const days = [{ date: today, lessons: 0, quizzes: 0 }];
+  let reads = 0;
+  await page.route('**/api/dashboard', (route) => {
+    reads++;
+    return route.fulfill({ json: reads === 1 ? {
+      accountId: 'previous-account', quizPassMark: 2, days,
+      classrooms: [{ id: 'private-class', subject: { id: 'python', title: 'Previous learner classroom' },
+        completedIds: [], totalLessons: 3, bestScore: null, archived: false, lessonProgress: [], quizMarks: [] }],
+    } : { accountId, classrooms: [], quizPassMark: 2, days } });
+  });
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('.classroom-card')?.textContent?.includes('Previous learner classroom')) {
+        document.documentElement.dataset.previousClassroomShown = 'true';
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'No current classrooms' })).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-previous-classroom-shown', 'true');
+  expect(reads).toBe(2);
 });
 
 test('prefills a custom subject from search and preserves the form when AI is unavailable', async ({ page }) => {
@@ -103,7 +149,7 @@ test('shows highlighting in a lesson preview and enables it after adding the cou
   await page.getByRole('link', { name: 'Back to draft' }).click();
   await page.getByRole('button', { name: 'Add to classroom' }).click();
   await expect(page.getByText('Course added to your classrooms.')).toBeVisible();
-  await page.getByRole('link', { name: /Variables and types/ }).click();
+  await page.locator('.roadmap').getByRole('link', { name: /Variables and types/ }).click();
   await expect(highlight).toBeEnabled();
   await highlight.click();
   const explanation = page.locator('[data-highlight-block="explanation"]');
@@ -152,11 +198,23 @@ test('retries a failed highlights request without leaving the Highlight tour', a
 
 test('studies Python and sees persisted activity on the dashboard', async ({ page }) => {
   await createLearner(page, 'python@example.com');
+  const dashboardReads: string[] = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (['/api/dashboard', '/api/diary/today'].includes(pathname)) dashboardReads.push(pathname);
+  });
+  const journalRead = page.waitForResponse('**/api/diary/today');
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'Small bites, Big shine' })).toBeVisible();
   const quizResults = page.getByRole('region', { name: 'Quiz results' });
   await expect(quizResults).toHaveCount(0);
   await expect(page.getByText('Quizzes passed', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Explore courses' }).click();
+  await journalRead;
+  await page.getByRole('link', { name: 'StudieBerry home' }).click();
+  await expect(page.getByRole('heading', { name: 'No current classrooms' })).toBeVisible();
+  expect(dashboardReads.filter((path) => path === '/api/dashboard')).toHaveLength(1);
+  expect(dashboardReads.filter((path) => path === '/api/diary/today')).toHaveLength(1);
   await page.getByRole('link', { name: 'Explore courses' }).click();
   await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
   await expect(page.locator('.course-card')).toHaveCount(10);
@@ -165,8 +223,14 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByRole('button', { name: 'Start Python' }).click();
   await page.getByLabel('What do you want to learn?').fill('Write a short automation script');
   await page.getByRole('button', { name: 'Create classroom' }).click();
+  await expect(page.getByRole('region', { name: 'Complete study plan' })).toBeVisible();
+  await page.getByRole('link', { name: 'StudieBerry home' }).click();
+  const python = page.locator('.classroom-card').getByRole('link', { name: 'Python', exact: true });
+  await expect(python).toBeVisible();
+  expect(dashboardReads.filter((path) => path === '/api/dashboard')).toHaveLength(2);
+  await python.click();
   const course = page.getByRole('region', { name: 'Complete study plan' });
-  await expect(course.locator('svg text').filter({ hasText: 'Day 2' })).toContainText('Locked');
+  await expect(course.getByText(/Day 2/)).toContainText('Locked');
   const classroomUrl = page.url();
   await page.goto(classroomUrl + '/lessons/python-2');
   await expect(page.getByText('Finish the previous lessons to unlock this lesson.')).toBeVisible();
@@ -174,7 +238,7 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await page.getByRole('link', { name: 'Python roadmap' }).click();
   await page.getByRole('button', { name: 'Generate study plan' }).click();
   await expect(page.getByText('Built-in plan', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: /Variables and types/ }).click();
+  await page.locator('.roadmap').getByRole('link', { name: /Variables and types/ }).click();
   await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible();
   await page.getByRole('button', { name: 'Highlight tour', exact: true }).click();
   const highlightTour = page.getByRole('dialog', { name: 'Highlight tour' });
@@ -273,7 +337,7 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await expect(quizResults.getByText('Python', { exact: true })).toBeVisible();
   await expect(quizResults.getByText('Java', { exact: true })).toHaveCount(0);
   const activity = page.getByRole('region', { name: 'Weekly activity' });
-  await expect(activity.locator('.recharts-bar-rectangle')).toHaveCount(2);
+  await expect(activity.locator('.activity-segment')).toHaveCount(2);
   await activity.getByText('View activity counts').click();
   await expect(latest.getByRole('cell').first()).toHaveText('2');
   await expect(latest.getByRole('cell').last()).toContainText('Java 1');
@@ -367,7 +431,7 @@ test('finds a course and updates, archives, and restores a classroom on mobile',
   await expect(page.getByText('Classroom settings saved.')).toBeVisible();
   await expect(page.getByText('15 minutes per day')).toBeVisible();
   await expect(page.getByText('Built-in plan', { exact: true })).toHaveCount(0);
-  await page.getByRole('link', { name: /Variables and types/ }).click();
+  await page.locator('.roadmap').getByRole('link', { name: /Variables and types/ }).click();
   await page.getByRole('button', { name: 'Mark complete and continue' }).click();
   await expect(page.getByRole('heading', { name: 'Conditions and loops' })).toBeVisible();
   await page.getByRole('link', { name: 'Python roadmap' }).click();
@@ -398,7 +462,7 @@ test('opens an exam lesson on a narrow screen', async ({ page }) => {
   await page.getByLabel('What do you want to learn?').fill('Review General Studies basics');
   await page.getByLabel('Daily study time').selectOption('15');
   await page.getByRole('button', { name: 'Create classroom' }).click();
-  await page.getByRole('link', { name: /General Studies orientation/ }).click();
+  await page.locator('.roadmap').getByRole('link', { name: /General Studies orientation/ }).click();
   await expect(page.getByRole('link', { name: 'TNPSC official syllabus index' }))
     .toHaveAttribute('href', 'https://www.tnpsc.gov.in/English/syllabus.html');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -726,7 +790,7 @@ test('opens the journal from the sidebar and saves formatted entries', async ({ 
   await index.getByRole('button', { name: /Revision notes/ }).click();
   const savedNote = page.getByRole('article', { name: 'Saved note' });
   await expect(savedNote.locator('strong')).toHaveText('Key idea');
-  await expect(savedNote.locator('[data-list="bullet"]')).toContainText('Try an example');
+  await expect(savedNote.getByRole('listitem')).toContainText('Try an example');
   await page.getByRole('button', { name: 'Edit note' }).click();
   const reopened = page.getByRole('textbox', { name: 'Edit note' });
   await expect(page.getByLabel('Entry title')).toHaveValue('Revision notes');

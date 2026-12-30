@@ -6,19 +6,21 @@ import {
   Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
   LibraryBig, ListChecks, Lock, NotebookPen, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Sparkles, Target, Terminal, Trash2, Trophy, UserRound, X,
 } from 'lucide-react';
-import { api, type Classroom, type Dashboard, type Detail, type LessonReference, type QuizResult, type StudyPlan, type Subject } from './api';
+import { api, type Classroom, type Dashboard, type Detail, type DiaryToday, type LessonReference, type QuizResult, type StudyPlan, type Subject } from './api';
 import { AccountPage, AuthProvider, ClassroomReminder, ForgotPasswordPage, ResetPasswordPage, SignInPage, useAuth, VerifyEmailPage } from './account';
 import { AppTour } from './app-tour';
+import Activity from './activity';
+import CourseFlowchart from './course-flowchart';
+import { indiaDay } from './india-date';
+import type { TrackingStatus } from './journal-tracking';
+import { invalidateStudyReads } from './read-cache';
 import TopicFlowchart from './topic-flowchart';
 import LessonHighlights from './lesson-highlights';
-import { useData } from './use-data';
+import { preloadStudyRead, useData, useStudyRead, type DataRead } from './use-data';
 import './style.css';
 
-const Activity = lazy(() => import('./activity'));
-const StudyDiary = lazy(() => import('./study-diary'));
 const JournalTimesheet = lazy(() => import('./journal-tracking').then(({ JournalTimesheet }) => ({ default: JournalTimesheet })));
 const QuizResults = lazy(() => import('./dashboard-analytics'));
-const CourseFlowchart = lazy(() => import('./course-flowchart'));
 const sidebarPreference = 'studieberry.sidebarCollapsed';
 
 const courseIcons = {
@@ -115,14 +117,13 @@ function ClassroomCard({ classroom }: { classroom: Classroom }) {
   </article>;
 }
 
-function DashboardPage() {
-  const auth = useAuth();
-  const { data, error, errorStatus, retry } = useData<Dashboard>('/dashboard', 15_000);
+function DashboardPage({ dashboard, journal }: { dashboard: DataRead<Dashboard>; journal: ReactNode }) {
+  const { data, error, errorStatus, retry } = dashboard;
   const [showArchived, setShowArchived] = useState(false);
-  useEffect(() => {
-    if (errorStatus === 401 && auth.data?.account) auth.update({ ...auth.data, account: null });
-  }, [auth, errorStatus]);
-  if (!data) return <Notice loading="Loading classrooms and progress…" error={errorStatus === 401 ? undefined : error} retry={retry} />;
+  if (!data) return <>
+    <Notice loading="Loading classrooms and progress…" error={errorStatus === 401 ? undefined : error} retry={retry} />
+    <div className="dashboard-sections">{journal}</div>
+  </>;
 
   const classrooms = data.classrooms.filter(({ archived }) => archived === showArchived);
   const attemptedClassrooms = data.classrooms.filter(({ quizMarks }) => quizMarks.length > 0);
@@ -141,12 +142,8 @@ function DashboardPage() {
       </div>)}
     </div>
     <div className="dashboard-sections">
-      <Suspense fallback={<p className="notice" role="status">Loading journal…</p>}>
-        <StudyDiary today={data.days[data.days.length - 1].date} />
-      </Suspense>
-      <Suspense fallback={<p className="notice" role="status">Loading weekly activity…</p>}>
-        <Activity days={data.days} classrooms={data.classrooms} />
-      </Suspense>
+      {journal}
+      <Activity days={data.days} classrooms={data.classrooms} />
       <section className="dashboard-classrooms" aria-labelledby="classrooms-heading">
         <div className="section-heading" data-tour-anchor="classrooms"><h2 id="classrooms-heading">My classrooms</h2><Link className="text-link" to="/courses">Browse courses <ArrowRight size={15} /></Link></div>
         {data.classrooms.length > 0 && <div className="filters" role="group" aria-label="Classroom status">
@@ -166,22 +163,20 @@ function DashboardPage() {
   </>;
 }
 
-function DashboardRoute() {
+function DashboardRoute({ dashboard, journal }: { dashboard: DataRead<Dashboard>; journal: ReactNode }) {
   const { data, error, retry } = useAuth();
   if (!data) return <Notice error={error} retry={retry} />;
   if (!data.account) return <Navigate to="/signin" replace />;
-  return <><StudyBanner /><DashboardPage /></>;
+  return <><StudyBanner /><DashboardPage dashboard={dashboard} journal={journal} /></>;
 }
 
-function JournalRoute() {
+function JournalRoute({ journal }: { journal: ReactNode }) {
   const { data, error, retry } = useAuth();
   if (!data) return <Notice error={error} retry={retry} />;
   if (!data.account) return <Navigate to="/signin" replace />;
   return <>
     <StudyBanner journal />
-    <Suspense fallback={<p className="notice" role="status">Loading journal…</p>}>
-      <StudyDiary standalone />
-    </Suspense>
+    {journal}
   </>;
 }
 
@@ -618,9 +613,7 @@ function ClassroomPage() {
           <button className="button primary" disabled={busy || editing} onClick={generate}><Sparkles size={17} /> {action === 'plan' ? 'Generating…' : classroom.plan ? 'Refresh study plan' : 'Generate study plan'}</button>
         </>}
       </section>}
-      {!classroom.roadmap && <Suspense fallback={<p className="notice" role="status">Loading the course flowchart…</p>}>
-        <CourseFlowchart classroom={classroom} openLesson={(lessonId) => navigate(lessonId === 'quiz' ? 'quiz' : `lessons/${lessonId}`)} />
-      </Suspense>}
+      {!classroom.roadmap && <CourseFlowchart classroom={classroom} />}
       </div>}
     </div>
     {classroom.roadmap && <TopicFlowchart classroom={classroom} topics={classroom.roadmap} />}
@@ -783,11 +776,65 @@ function QuizPage() {
 }
 
 function App() {
-  const { data } = useAuth();
+  const { data, update: updateAuth, retry: retryAuth } = useAuth();
   const accountId = data?.account?.id;
+  const { pathname } = useLocation();
+  const home = pathname === '/';
+  const journalRoute = pathname === '/journal' || pathname === '/journal/';
+  const showJournal = (home || journalRoute) && Boolean(accountId);
+  const [today, setToday] = useState(indiaDay);
+  const [diary, setDiary] = useState<typeof import('./study-diary')>();
+  const [diaryError, setDiaryError] = useState('');
+  const dashboard = useStudyRead<Dashboard>(home && data?.account !== null ? '/dashboard' : null, today);
+  const diaryToday = useStudyRead<DiaryToday>(home && accountId ? '/diary/today' : null, `${accountId}:${today}`, accountId);
+  const tracking = useData<TrackingStatus>(home && accountId ? '/tracking/active' : null, 15_000, accountId);
+  const wrongAccount = Boolean(accountId && dashboard.data && dashboard.data.accountId !== accountId);
+  const recovered = useRef(false);
+
+  useEffect(() => {
+    const refresh = () => setToday(indiaDay());
+    const midnight = Date.parse(`${today}T00:00:00+05:30`) + 86_400_000;
+    const timer = window.setTimeout(refresh, Math.max(1, midnight - Date.now() + 10));
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [today]);
+
+  useEffect(() => {
+    if (!showJournal || diary || diaryError) return;
+    let active = true;
+    void import('./study-diary').then(
+      (module) => { if (active) setDiary(module); },
+      () => { if (active) setDiaryError('The journal could not load.'); },
+    );
+    return () => { active = false; };
+  }, [showJournal, diary, diaryError]);
+
+  useEffect(() => {
+    if (!data?.account) return;
+    if (dashboard.errorStatus === 401 || tracking.errorStatus === 401) {
+      invalidateStudyReads();
+      updateAuth({ ...data, account: null });
+    } else if (wrongAccount && !recovered.current) {
+      recovered.current = true;
+      invalidateStudyReads();
+      retryAuth();
+    } else if (dashboard.data && !wrongAccount) {
+      recovered.current = false;
+    }
+  }, [dashboard.data, dashboard.errorStatus, tracking.errorStatus, data, wrongAccount, retryAuth, updateAuth]);
+
+  const StudyDiary = diary?.default;
+  const journal = StudyDiary ? <StudyDiary today={today} standalone={journalRoute}
+    initial={home ? diaryToday : undefined} tracking={home ? tracking : undefined} />
+    : <Notice loading="Loading journal…" error={diaryError || undefined} retry={() => setDiaryError('')} />;
+  const progress = dashboard.data?.accountId === accountId ? dashboard.data : undefined;
   return <><Shell><Routes key={accountId ?? 'guest'}>
-    <Route path="/" element={<DashboardRoute />} />
-    <Route path="/journal" element={<JournalRoute />} />
+    <Route path="/" element={<DashboardRoute dashboard={{ ...dashboard, data: progress,
+      error: wrongAccount ? 'Your sign-in changed. Reload and try again.' : dashboard.error }} journal={journal} />} />
+    <Route path="/journal" element={<JournalRoute journal={journal} />} />
     <Route path="/journal/timesheet/:day" element={<TimesheetRoute />} />
     <Route path="/courses" element={<CoursesPage />} />
     <Route path="/classrooms/:id" element={<ClassroomPage />} />
@@ -803,4 +850,6 @@ function App() {
   </Routes></Shell>{accountId && <AppTour key={accountId} accountId={accountId} />}</>;
 }
 
+preloadStudyRead('/auth/me', 'session');
+if (window.location.pathname === '/') preloadStudyRead('/dashboard', indiaDay());
 createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><AuthProvider><App /></AuthProvider></BrowserRouter></StrictMode>);

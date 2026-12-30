@@ -262,6 +262,19 @@ describe('study diary', () => {
     await server.post('/api/diary/2026-12-08').send({ note: 'a'.repeat(4001) }).expect(400);
     await server.post('/api/diary/2026-12-08').set('Sec-Fetch-Site', 'cross-site').send({ note: 'Blocked.' }).expect(403);
   });
+
+  it('loads India-date journal data only for the signed-in account', async () => {
+    const server = await start(undefined, ':memory:', () => new Date('2026-12-31T18:31:00Z'));
+    await server.get('/api/diary/today').expect(401);
+    const cookie = await signUp(server);
+    const { body: { account } } = await server.get('/api/auth/me').set('Cookie', cookie).expect(200);
+    await server.post('/api/diary/2026-12-31').set('Cookie', cookie).send({ note: 'Earlier month' }).expect(201);
+    await server.post('/api/diary/2027-01-01').set('Cookie', cookie).send({ note: 'First note' }).expect(201);
+    await server.get('/api/diary/today').set('Cookie', cookie).set('X-StudieBerry-Account', 'other-account').expect(401);
+    const today = await server.get('/api/diary/today').set('Cookie', cookie).set('X-StudieBerry-Account', account.id).expect(200);
+    expect(today.body).toMatchObject({ accountId: account.id, today: '2027-01-01',
+      counts: [{ day: '2027-01-01', count: 1 }], entries: [{ note: 'First note' }] });
+  });
 });
 
 it('reports daily and cumulative lesson progress and recent marks by subject and browser session', async () => {
