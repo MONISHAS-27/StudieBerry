@@ -54,9 +54,11 @@ async function generatePart<T>(ai: StudyAI, part: string, schema: z.ZodType<T>,
   request: Omit<StructuredRequest, 'format' | 'timeoutMs'>) {
   const { $schema, ...format } = z.toJSONSchema(schema, { override: ({ jsonSchema }) => { delete jsonSchema.default; } });
   const isLesson = request.name === 'course_lesson';
+  const isRoadmap = request.name === 'course_roadmap';
   const maxAttemptMs = isLesson ? 85_000 : 40_000;
-  // A detailed lesson takes longer than headings or quiz questions. Leave time for DB writes within Vercel's 120-second limit.
-  const generationBudgetMs = isLesson ? 105_000 : 48_000;
+  const maxRetryMs = isRoadmap ? 55_000 : maxAttemptMs;
+  // Reserve a full roadmap retry after the first timeout while leaving time for the database within Vercel's 120-second limit.
+  const generationBudgetMs = isRoadmap ? maxAttemptMs + maxRetryMs : isLesson ? 105_000 : 48_000;
   const deadline = performance.now() + generationBudgetMs;
   async function attempt(instructions: string, timeoutMs: number) {
     return schema.parse(await ai.generate({ ...request, instructions, format, timeoutMs }));
@@ -66,9 +68,12 @@ async function generatePart<T>(ai: StudyAI, part: string, schema: z.ZodType<T>,
       return await attempt(request.instructions, maxAttemptMs);
     } catch (error) {
       const remaining = Math.floor(deadline - performance.now());
-      if (remaining < minimumRetryMs || (!invalidAIOutput(error) && !aiTimedOut(error))) throw error;
-      return await attempt(request.instructions + ' Follow the schema exactly and remove repetition while keeping the required teaching detail.',
-        Math.min(maxAttemptMs, remaining));
+      const timedOut = aiTimedOut(error);
+      if (remaining < minimumRetryMs || (!invalidAIOutput(error) && !timedOut)) throw error;
+      const retryInstructions = isRoadmap && timedOut
+        ? ' Follow the schema exactly. Keep the description and headings concise and omit topics outside the main learning goal.'
+        : ' Follow the schema exactly and remove repetition while keeping the required teaching detail.';
+      return await attempt(request.instructions + retryInstructions, Math.min(maxRetryMs, remaining));
     }
   } catch (error) {
     throw new CourseGenerationError(`Could not finish the ${part}. ${aiFailureMessage(ai.provider, error)}`);

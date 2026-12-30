@@ -38,6 +38,12 @@ The user asked “why studieberry project is very slow analyze it”, then reque
 
 The learner tests cover parallel loading, cache reuse and invalidation, rejected progress from a previous account, expired sessions, and saved formatting. The database tests check quiz ordering and fixed query budgets on SQLite and PostgreSQL, including attempt IDs above JavaScript’s safe integer range. Lint, the Vercel build, 55 automated tests, and 18 Chromium tests passed. A local production packaging check rejected a missing schema, accepted two runs of the release migration, and served cold and warm health checks from the packaged function using a read-only PostgreSQL connection. Live Vercel deployment and production timing were unavailable in the task environment.
 
+## Subject generation timeout
+
+The user reported “subject generation fails” and shared the mobile error “Could not finish the topic roadmap. NVIDIA took too long to respond. Try again shortly.” The production baseline at `43ecf02` gave the first roadmap request 40 seconds out of a 48-second budget, leaving less than the 10 seconds needed to retry. The fix preserves the first attempt and allows one retry for up to 55 seconds with a more concise prompt inside the function’s 120-second limit.
+
+The regression test reproduced the HTTP 503 before the fix and verified that the same request creates a draft after the retry. Lint, the Vercel build, 56 automated tests, and 18 browser tests passed, including PostgreSQL coverage. A touch-enabled Chromium session at 390 × 844 showed the progress message and opened the draft when the packaged function retried a simulated NVIDIA timeout. The smoke test used the default NVIDIA model ID with a stubbed response. Live NVIDIA timing was unavailable in this workspace.
+
 ## Demo
 
 1. Open the catalog, create a Python classroom, set a 15-minute budget, and generate a plan. [Study plan in Chromium](demo/python-study-plan.png)

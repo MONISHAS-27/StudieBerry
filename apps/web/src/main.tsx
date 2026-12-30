@@ -228,7 +228,7 @@ function ClassroomForm({ subject, settings, initialTitle, generateCatalog, save,
       {[15, 30, 45].map((value) => <option key={value} value={value}>{value} minutes</option>)}
     </select>
     {error && <p className="error" role="alert">{error}</p>}
-    {(!subject || generateCatalog) && busy && <p role="status">Building the topic roadmap…</p>}
+    {(!subject || generateCatalog) && busy && <p role="status">Building the topic roadmap. This can take up to two minutes.</p>}
     <div className="actions"><button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
       <button className="button primary" disabled={busy}>{busy ? (generateCatalog ? 'Generating…' : subject ? 'Saving…' : 'Creating…')
         : settings ? 'Save settings' : generateCatalog ? 'Generate classroom' : subject ? 'Create classroom' : 'Generate course'}</button></div>
@@ -593,7 +593,7 @@ function ClassroomPage() {
     </dialog>}
     {state?.showFallback && classroom.source && !status && !action &&
       <p className="classroom-status" role="status">AI couldn’t generate the classroom. The example lessons are available below.</p>}
-    {action === 'generate-classroom' && <p className="classroom-status" role="status">Building the topic roadmap…</p>}
+    {action === 'generate-classroom' && <p className="classroom-status" role="status">Building the topic roadmap. This can take up to two minutes.</p>}
     {action === 'expand' && <p className="classroom-status" role="status">Building headings for the rest of the course…</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {status && <p className="classroom-status" role="status">{status}</p>}

@@ -1008,6 +1008,28 @@ describe('custom subjects', () => {
     await create().expect(201);
   });
 
+  it('retries a roadmap after NVIDIA uses the full first attempt timeout', async () => {
+    let elapsed = 0;
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request))
+      .mockImplementationOnce(async ({ timeoutMs }) => {
+        elapsed += timeoutMs ?? 0;
+        throw new DOMException('Provider timed out', 'TimeoutError');
+      });
+    const server = await start(undefined, ':memory:', undefined, { provider: 'nvidia', generate });
+    const cookie = await signUp(server);
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    try {
+      const created = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+      expect(created.body).toMatchObject({ totalLessons: 22, lessons: [], draft: true });
+      expect(generate.mock.calls.map(([{ name, timeoutMs }]) => ({ name, timeoutMs }))).toEqual([
+        { name: 'course_roadmap', timeoutMs: 40_000 },
+        { name: 'course_roadmap', timeoutMs: 55_000 },
+      ]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('retries a provider timeout without regenerating the roadmap', async () => {
     const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request))
       .mockResolvedValueOnce(roadmapDraft)
