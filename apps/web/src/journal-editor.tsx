@@ -1,6 +1,7 @@
 import '@fontsource-variable/caveat';
 import { Fragment, useEffect, useState, type ReactNode, type RefObject } from 'react';
 import type { DiaryFormat } from './api';
+import LoadingIndicator from './loading-indicator';
 
 export interface JournalContent {
   note: string;
@@ -33,7 +34,7 @@ export function JournalEditor(props: JournalEditorProps) {
   }, [editor, failed]);
   if (!editor) return failed
     ? <p className="error" role="alert">The note editor could not load. <button type="button" className="text-link" onClick={() => setFailed(false)}>Retry editor</button></p>
-    : <p className="notice" role="status">Loading editor…</p>;
+    : <LoadingIndicator label="Loading editor…" />;
   return <editor.default {...props} />;
 }
 

@@ -6,6 +6,8 @@ async function createLearner(page: Page, email: string) {
 }
 
 test('shows the dashboard banner while progress loads and lets the learner retry a stalled request', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install({ time: new Date('2026-12-29T12:00:00Z') });
   let releaseAuth!: () => void;
   const authGate = new Promise<void>((resolve) => { releaseAuth = resolve; });
@@ -35,11 +37,19 @@ test('shows the dashboard banner while progress loads and lets the learner retry
     const journalRequest = page.waitForRequest('**/api/diary/today', { timeout: 5000 });
     await page.goto('/');
     await dashboardRequest;
+    const spinner = page.getByRole('status').filter({ hasText: /^Loading…$/ }).locator('.loading-spinner');
+    await expect(spinner).toBeVisible();
+    await expect(spinner).toHaveCSS('border-radius', '50%');
+    await expect(spinner).toHaveCSS('animation-name', 'loading-spin');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     releaseAuth();
     await journalRequest;
     await expect(page.getByRole('heading', { name: 'Small bites, Big shine' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Explore courses', exact: true })).toBeVisible();
-    await expect(page.getByText('Loading classrooms and progress…')).toBeVisible();
+    const loader = page.getByRole('status').filter({ hasText: 'Loading classrooms and progress…' });
+    await expect(loader.locator('.loading-spinner')).toBeVisible();
+    await expect(loader.getByText('Loading classrooms and progress…')).toHaveCSS('clip-path', 'inset(50%)');
+    await expect(loader.locator('.loading-spinner')).toHaveCSS('animation-name', 'none');
 
     await page.clock.fastForward(15_000);
     const alert = page.getByRole('alert').filter({ hasText: 'This request took too long.' });
