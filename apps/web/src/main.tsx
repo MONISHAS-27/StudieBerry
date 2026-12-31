@@ -696,6 +696,17 @@ function LessonPage() {
   const nextId = next && !next.locked ? next.id : classroom.nextLessonId;
   const unlockNext = classroom.nextBatchReady && nextId === classroom.nextLessonId;
   const nextPath = unlockNext ? root : nextId ? `${root}/lessons/${nextId}` : `${root}/quiz`;
+  async function addToClassroom() {
+    setBusy(true);
+    setError('');
+    try {
+      detail.update(await api<Detail>(`${root}/add`, { method: 'POST' }));
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function complete() {
     setBusy(true);
     setError('');
@@ -724,7 +735,11 @@ function LessonPage() {
     <BackLink to={root}>{classroom.subject.title} roadmap</BackLink>
     <div className="page-heading"><h1>{lesson.title}</h1><p>Lesson {classroom.lessons.indexOf(lesson) + 1} of {classroom.totalLessons}{completed && ' · Completed'}</p></div>
     <article className="panel lesson">
-      <LessonHighlights lesson={lesson} path={classroom.draft ? undefined : `${root}/lessons/${lesson.id}/highlights`} />
+      {classroom.draft && error && <p className="error" role="alert">{error}</p>}
+      <LessonHighlights lesson={lesson} path={classroom.draft ? undefined : `${root}/lessons/${lesson.id}/highlights`}
+        previewAction={classroom.draft && <button type="button" className="button primary" onClick={addToClassroom} disabled={busy}>
+          <Plus size={16} aria-hidden="true" /> {busy ? 'Adding…' : 'Add to classroom'}
+        </button>} />
       {!lesson.guide && !classroom.source && !classroom.archived && !classroom.draft &&
         <button className="button secondary lesson-improve" onClick={improve} disabled={busy || improving}>
           <Sparkles size={16} /> {improving ? 'Expanding the lesson…' : 'Generate a detailed lesson'}
@@ -736,7 +751,7 @@ function LessonPage() {
         {classroom.reference.label} <ExternalLink size={15} />
       </a>}
       {lesson.hasReferences && <LessonReferences path={`${root}/lessons/${lesson.id}/references`} />}
-      {error && <p className="error" role="alert">{error}</p>}
+      {!classroom.draft && error && <p className="error" role="alert">{error}</p>}
       {classroom.draft ? <p className="notice">Add this course to your classroom to start tracking progress. <Link className="text-link" to={root}>Back to draft</Link></p> :
         classroom.archived ? <p className="notice">This classroom is archived. <Link className="text-link" to={root}>Go to classroom</Link></p> :
         <div className="actions">{completed ? <Link className="button primary" to={nextPath}>{unlockNext ? 'Unlock next lesson' : nextId ? 'Next lesson' : 'Go to quiz'} <ArrowRight size={16} /></Link> :

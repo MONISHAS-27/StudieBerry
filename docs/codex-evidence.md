@@ -463,6 +463,10 @@ The user approved the five-step onboarding plan and asked to add a tour for high
 
 Classroom lessons offer a three-step Highlight tour with examples of starting, selecting, and saving. The final action opens the existing highlight editor. Journal reminders show a dismissible tip when email reminders are available for an unscheduled note. Both tours use an anchored dialog on desktop and a bottom sheet on mobile. Based on `0566b33`. [Lesson highlights](../apps/web/src/lesson-highlights.tsx) · [Journal reminders](../apps/web/src/study-diary.tsx)
 
+The user requested an icon that shows “highlight tour” on hover, a working tour in unsaved generated lessons, a disabled “highlighter” with an “add to classroom to use highlighter” hint, and an add action inside the lesson. The question-mark icon opens the tour in both lesson states. The generated preview can be added without leaving the lesson, and the browser test checks that Highlighter becomes available and saves a selection afterward. Based on `d638229`.
+
+The user then asked to “show all them in single row” and “remove the square box for tour icon”. After the user pointed out the missing Highlighter icon and wrapped label, the preview reduced the width of the borderless tour control and kept the Highlighter icon and full label together. The browser test verifies the alignment and icon styling at 320 pixels.
+
 Type checks, the production build, 52 local tests with PostgreSQL, and all 15 Chromium scenarios passed. The browser suite checks first-run and replay behavior, mobile placement, setup without starting a timer, saving a highlight after the guide, and dismissing the reminder tip. [Browser scenarios](../tests/learner.spec.ts)
 
 ## Pending checks
