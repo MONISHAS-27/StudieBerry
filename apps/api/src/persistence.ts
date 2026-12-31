@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Pool, type PoolClient } from 'pg';
 import type { SQLInputValue } from 'node:sqlite';
 import { openSqliteFile } from './database';
-import { tableSchema, trackingSchema } from './schema';
+import { maxDailyStudyMinutes, tableSchema, trackingSchema } from './schema';
 
 type Row = Record<string, unknown>;
 type Values = SQLInputValue[];
@@ -106,7 +106,7 @@ async function postgresTransaction<T>(pool: Pool, work: (client: PoolClient) => 
   }
 }
 
-const postgresSchemaVersion = 5;
+const postgresSchemaVersion = 6;
 
 async function initializePostgres(pool: Pool) {
   await postgresTransaction(pool, async (client) => {
@@ -154,6 +154,12 @@ async function initializePostgres(pool: Pool) {
     if (version < 5) {
       await client.query('ALTER TABLE journal_tracking_rounds ADD COLUMN IF NOT EXISTS push_count INTEGER NOT NULL DEFAULT 0');
       await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (5)');
+    }
+    if (version < 6) {
+      await client.query(`ALTER TABLE classrooms
+        DROP CONSTRAINT IF EXISTS classrooms_daily_minutes_check,
+        ADD CONSTRAINT classrooms_daily_minutes_check CHECK (daily_minutes BETWEEN 1 AND ${maxDailyStudyMinutes})`);
+      await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (6)');
     }
   });
 }

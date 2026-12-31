@@ -51,6 +51,7 @@ export interface Detail extends Classroom {
   lessons: Lesson[];
   modules: CourseModule[] | null;
   roadmap: CourseTopic[] | null;
+  starterRoadmap?: boolean;
   batchStart: number;
   nextBatchSize: number;
   canReplan: boolean;

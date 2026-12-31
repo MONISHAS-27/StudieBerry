@@ -1,34 +1,19 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { tableSchema, trackingSchema } from './schema';
+import { classroomTableSchema, tableSchema, trackingSchema } from './schema';
 
 export function openSqliteFile(path: string) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(`
-    PRAGMA foreign_keys = ON;
+    PRAGMA foreign_keys = OFF;
     PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
-
-    ${tableSchema('sqlite')}
-    ${trackingSchema('sqlite')}
-
-    CREATE TRIGGER IF NOT EXISTS clear_plan_on_settings_change
-    AFTER UPDATE OF goal, daily_minutes ON classrooms
-    WHEN OLD.goal <> NEW.goal OR OLD.daily_minutes <> NEW.daily_minutes
-    BEGIN
-      DELETE FROM study_plans WHERE classroom_id = NEW.id;
-    END;
-
-    CREATE TRIGGER IF NOT EXISTS clear_plan_on_completion
-    AFTER INSERT ON completions
-    BEGIN
-      DELETE FROM study_plans WHERE classroom_id = NEW.classroom_id;
-    END;
   `);
   db.exec('BEGIN IMMEDIATE');
   try {
+    db.exec(tableSchema('sqlite') + trackingSchema('sqlite'));
     const columns = db.prepare('PRAGMA table_info(accounts)').all();
     if (!columns.some(({ name }) => name === 'display_name')) {
       db.exec('ALTER TABLE accounts ADD COLUMN display_name TEXT');
@@ -37,6 +22,32 @@ export function openSqliteFile(path: string) {
     if (!classroomColumns.some(({ name }) => name === 'draft')) {
       db.exec('ALTER TABLE classrooms ADD COLUMN draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1))');
     }
+    const classroomSchema = db.prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'classrooms'").get()?.sql;
+    if (typeof classroomSchema === 'string' && /daily_minutes\s+IN\s*\(/i.test(classroomSchema)) {
+      // Rebuild the table in place so dependent rows and the classroom insertion order survive the old CHECK removal.
+      db.exec(`
+        ${classroomTableSchema('sqlite', 'classrooms_with_custom_minutes')}
+        INSERT INTO classrooms_with_custom_minutes (rowid, id, session_id, subject_id, goal, daily_minutes, created_at, draft)
+        SELECT rowid, id, session_id, subject_id, goal, daily_minutes, created_at, draft FROM classrooms;
+        DROP TABLE classrooms;
+        ALTER TABLE classrooms_with_custom_minutes RENAME TO classrooms;
+      `);
+      if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Invalid foreign keys after updating classroom study times.');
+    }
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS clear_plan_on_settings_change
+      AFTER UPDATE OF goal, daily_minutes ON classrooms
+      WHEN OLD.goal <> NEW.goal OR OLD.daily_minutes <> NEW.daily_minutes
+      BEGIN
+        DELETE FROM study_plans WHERE classroom_id = NEW.id;
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS clear_plan_on_completion
+      AFTER INSERT ON completions
+      BEGIN
+        DELETE FROM study_plans WHERE classroom_id = NEW.classroom_id;
+      END;
+    `);
     const diaryColumns = db.prepare('PRAGMA table_info(diary_entries)').all();
     if (!diaryColumns.some(({ name }) => name === 'title')) {
       db.exec('ALTER TABLE diary_entries ADD COLUMN title TEXT');
@@ -51,7 +62,7 @@ export function openSqliteFile(path: string) {
     if (!trackingColumns.some(({ name }) => name === 'push_count')) {
       db.exec('ALTER TABLE journal_tracking_rounds ADD COLUMN push_count INTEGER NOT NULL DEFAULT 0');
     }
-    db.exec('COMMIT');
+    db.exec('COMMIT; PRAGMA foreign_keys = ON;');
   } catch (error) {
     db.exec('ROLLBACK');
     db.close();

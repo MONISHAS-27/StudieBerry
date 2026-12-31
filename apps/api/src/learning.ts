@@ -5,7 +5,7 @@ import type { StudyAI } from './ai';
 import { activityDays, indiaDay } from './database';
 import { subjects, subjectSummary, type CourseLesson, type CourseTopic, type CustomSubject, type Subject } from './curriculum';
 import {
-  CourseGenerationError, generateFinalQuiz, generateRoadmap, writeLesson, type CustomCourseInput,
+  CourseGenerationError, generateFinalQuiz, generateRoadmap, starterRoadmap, writeLesson, type CustomCourseInput,
 } from './custom-course';
 import { makePlan, type PlanInput, type Planner, type StudyPlan } from './planner';
 import { LessonReferenceLookup } from './lesson-references';
@@ -152,7 +152,12 @@ export class Learning {
     const id = randomUUID();
     const subject = await this.courseGeneration(async (ai) => {
       await this.reserveGeneration(sessionId);
-      return generateRoadmap(ai, id, input);
+      try {
+        return await generateRoadmap(ai, id, input);
+      } catch (error) {
+        if (!input.catalog && error instanceof CourseGenerationError && error.timedOut) return starterRoadmap(id, input);
+        throw error;
+      }
     });
 
     const classroomId = await this.db.transaction(async (tx) => {
@@ -192,7 +197,7 @@ export class Learning {
   }
 
   private async courseGeneration<T>(generate: (ai: StudyAI) => Promise<T>) {
-    if (!this.ai) throw new ServiceUnavailableException('An AI provider must be configured on the StudieBerry server to create a custom subject.');
+    if (!this.ai) throw new ServiceUnavailableException('Study generation is temporarily unavailable. Please try again later.');
     try {
       return await generate(this.ai);
     } catch (error) {
@@ -202,8 +207,11 @@ export class Learning {
   }
 
   async expandCustom(sessionId: string, id: string) {
-    const row = await this.activeClassroom(sessionId, id);
+    const row = await this.activeClassroom(sessionId, id, this.db, true);
     const subject = await this.subject(row);
+    if (row.draft && (subject.source !== null || !subject.starterRoadmap)) {
+      throw new ConflictException('Add this course to your classroom first.');
+    }
     if (subject.source !== null) throw new BadRequestException('Only custom subjects can be expanded.');
     if (subject.detailedRoadmap || (subject.roadmap && subject.lessons.length === subject.roadmap.length)) {
       return this.detail(sessionId, id);
@@ -472,6 +480,7 @@ export class Learning {
       aiAvailable: this.aiAvailable,
       modules,
       roadmap,
+      starterRoadmap: subject.source === null && Boolean(subject.starterRoadmap),
       batchStart: subject.source === null ? subject.batchStart ?? 0 : 0,
       nextBatchSize: roadmap && roadmap.length > subject.lessons.length ? 1 : 0,
       canReplan: Boolean(roadmap && subject.source === null && !subject.detailedRoadmap && roadmap.length > subject.lessons.length),

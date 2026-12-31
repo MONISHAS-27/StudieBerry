@@ -33,11 +33,11 @@ To develop with live reload, run `npm run dev` from the project root. This start
 
 ## Manage classrooms
 
-Use the search icon beside **Add custom subject** and the category filters in the catalog. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
+Use the search icon beside **Add custom subject** and the category filters in the catalog. Enter your daily study time in minutes or hours, from 1 minute to 24 hours. The duration must add up to whole minutes. For example, 1.5 hours is 90 minutes. In a classroom, **Edit settings** changes the goal or daily study time while keeping completed lessons and quiz scores. Changes to those settings or lesson progress clear the saved plan so you can generate one for your next session.
 
 For catalog subjects, sign in, select **Start course**, and choose **Generate classroom**. StudieBerry creates a roadmap and first lesson for your goal. Select **Add to classroom** when you’re ready to study. When the provider is unavailable or generation fails, StudieBerry opens the built-in example. You can also generate an AI classroom from a previously saved example without losing its progress.
 
-For topics outside the catalog, sign in and open **Courses → Add custom subject**. Enter your goal and daily study time, then select **Generate course**. The AI provider groups related basics into sections and plans lessons around meaningful skills. Review the full roadmap and first lesson in the draft. Select **Add to classroom** to start studying and make the course appear in **Courses → Custom subjects** and on the dashboard. Each new lesson includes explanations and key points, a worked example, a practice exercise, and a way to check your work.
+For topics outside the catalog, sign in and open **Courses → Add custom subject**. Enter your goal and daily study time, then select **Generate course**. The AI provider groups related basics into sections and plans lessons around meaningful skills. If the request times out, StudieBerry saves a starter outline. Generate its first lesson or select **Generate full roadmap** to try again from the draft. Review the roadmap and first lesson before selecting **Add to classroom**. Saved courses appear in **Courses → Custom subjects** and on the dashboard. Each new lesson includes explanations and key points, a worked example, a practice exercise, and a way to check your work.
 
 While you read a custom lesson, StudieBerry prepares the next one in the background. Mark the current lesson complete and select **Unlock next lesson** to open it. After the last lesson, open the quiz page and select **Generate final quiz**. In an older custom classroom, **Improve remaining roadmap** reorganizes topics whose lessons haven’t been written yet. Open an existing short lesson and select **Generate a detailed lesson** to expand it in place. These actions preserve saved progress.
 
@@ -96,9 +96,9 @@ Use the deployed HTTPS URL for `APP_BASE_URL` when other devices need to open th
 
 1. Sign in to NVIDIA Build and use an NVIDIA Developer API key. [Nemotron 3.5 Super VL](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b)
 2. Add `NVIDIA_API_KEY=your_nvidia_key` to your existing `.env` next to `package.json`, or set it as a secret on your deployment. Restart StudieBerry.
-3. Generate a study plan or a custom classroom. StudieBerry defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b` and validates its lesson and study-plan responses before saving.
+3. Generate a study plan or a custom classroom. In the default configuration, roadmaps use `nvidia/nemotron-3.5-lightning-30b-a3b` and detailed lessons and study plans use `nvidia/nemotron-3.5-super-vl-120b-a12b`. StudieBerry validates the responses before saving.
 
-To use another active NVIDIA chat model, set `NVIDIA_MODEL` to the exact `model` value from its NVIDIA Build API example and restart StudieBerry. HTTP 410 means the configured endpoint has been retired.
+To use another active NVIDIA chat model, set `NVIDIA_MODEL` to the exact `model` value from its NVIDIA Build API example and restart StudieBerry. In the Vercel function logs, a provider status of `410` means the endpoint has been retired.
 
 NVIDIA developer access is subject to your account's available quota and terms. The backend needs HTTPS access to `integrate.api.nvidia.com`. A configured NVIDIA key takes priority over OpenRouter, Ollama, and OpenAI. [NVIDIA API catalog](https://build.nvidia.com/)
 

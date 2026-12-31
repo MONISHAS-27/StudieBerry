@@ -107,10 +107,12 @@ test('prefills a custom subject from search and preserves the form when AI is un
   const form = page.getByRole('form', { name: 'Add custom subject' });
   await expect(form.getByLabel('Subject name')).toHaveValue('Digital photography');
   await form.getByLabel('What do you want to learn?').fill('Learn to photograph moving subjects');
-  await form.getByLabel('Daily study time').selectOption('15');
+  await expect(form.getByLabel('Unit', { exact: true })).toHaveValue('minutes');
+  await form.getByLabel('Study time', { exact: true }).fill('27');
   await form.getByRole('button', { name: 'Generate course' }).click();
-  await expect(form.getByRole('alert')).toContainText('An AI provider must be configured');
-  await expect(form.getByLabel('Daily study time')).toHaveValue('15');
+  await expect(form.getByRole('alert')).toContainText('Study generation is temporarily unavailable');
+  await expect(form.getByLabel('Study time', { exact: true })).toHaveValue('27');
+  await expect(form.getByLabel('Unit', { exact: true })).toHaveValue('minutes');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -426,10 +428,22 @@ test('finds a course and updates, archives, and restores a classroom on mobile',
   await page.getByRole('button', { name: 'Edit settings' }).click();
   await expect(page.getByLabel('What do you want to learn?')).toHaveValue('Learn simple automation');
   await page.getByLabel('What do you want to learn?').fill('Practice Python loops');
-  await page.getByLabel('Daily study time').selectOption('15');
+  const studyTime = page.getByLabel('Study time', { exact: true });
+  const unit = page.getByLabel('Unit', { exact: true });
+  await expect(studyTime).toHaveValue('30');
+  await unit.selectOption('hours');
+  await expect(studyTime).toHaveValue('0.5');
+  await studyTime.fill('1.001');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('alert')).toContainText('Choose a study time from 1 minute to 24 hours in whole minutes.');
+  await studyTime.fill('1.5');
+  await unit.selectOption('minutes');
+  await expect(studyTime).toHaveValue('90');
+  await unit.selectOption('hours');
+  await expect(studyTime).toHaveValue('1.5');
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Classroom settings saved.')).toBeVisible();
-  await expect(page.getByText('15 minutes per day')).toBeVisible();
+  await expect(page.getByText('90 minutes per day')).toBeVisible();
   await expect(page.getByText('Built-in plan', { exact: true })).toHaveCount(0);
   await page.locator('.roadmap').getByRole('link', { name: /Variables and types/ }).click();
   await page.getByRole('button', { name: 'Mark complete and continue' }).click();
@@ -449,6 +463,7 @@ test('finds a course and updates, archives, and restores a classroom on mobile',
   await expect(page.getByText('Classroom restored.')).toBeVisible();
   await page.reload();
   await expect(page.getByText('Practice Python loops')).toBeVisible();
+  await expect(page.getByText('90 minutes per day')).toBeVisible();
   await expect(page.getByText('1 of 3 lessons complete')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open lesson' }).first()).toHaveAttribute('href', /\/lessons\/python-2$/);
 });
@@ -460,7 +475,7 @@ test('opens an exam lesson on a narrow screen', async ({ page }) => {
   await expect(page.locator('.course-card')).toHaveCount(3);
   await page.getByRole('button', { name: 'Start TNPSC Group IV', exact: true }).click();
   await page.getByLabel('What do you want to learn?').fill('Review General Studies basics');
-  await page.getByLabel('Daily study time').selectOption('15');
+  await page.getByLabel('Study time', { exact: true }).fill('27');
   await page.getByRole('button', { name: 'Create classroom' }).click();
   await page.locator('.roadmap').getByRole('link', { name: /General Studies orientation/ }).click();
   await expect(page.getByRole('link', { name: 'TNPSC official syllabus index' }))

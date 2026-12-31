@@ -2,7 +2,7 @@ import { attachDatabasePool, waitUntil } from '@vercel/functions';
 import type { Express } from 'express';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApp } from './app';
-import { serverAI } from './ai';
+import { aiErrorStatus, aiTimedOut, invalidAIOutput, serverAI } from './ai';
 import { smtpMailer, type Mailer } from './mail';
 import { qstashReminderJobs } from './reminder-jobs';
 
@@ -40,6 +40,12 @@ async function initialize(databaseUrl: string) {
         const start = performance.now();
         try {
           return await ai.generate(request);
+        } catch (error) {
+          console.warn('StudieBerry study generation failed', {
+            provider: ai.provider, operation: request.name, status: aiErrorStatus(error),
+            timeout: aiTimedOut(error), invalidOutput: invalidAIOutput(error),
+          });
+          throw error;
         } finally {
           console.info('StudieBerry AI provider timing', {
             provider: ai.provider, operation: request.name, milliseconds: Math.round(performance.now() - start),

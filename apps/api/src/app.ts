@@ -17,6 +17,7 @@ import { Learning } from './learning';
 import type { Mailer } from './mail';
 import { createPlanner, type Planner } from './planner';
 import { Reminders } from './reminders';
+import { maxDailyStudyMinutes } from './schema';
 import { REMINDER_JOBS, ReminderJobsController, type ReminderJobs } from './reminder-jobs';
 import { JournalTracking } from './journal-tracking';
 import { TrackingNotifications, type TrackingPushSender } from './tracking-notifications';
@@ -24,7 +25,7 @@ import { TrackingNotifications, type TrackingPushSender } from './tracking-notif
 const SESSION_COOKIE = 'learnmate_session';
 const settingsInput = z.object({
   goal: z.string().trim().min(3).max(240),
-  dailyMinutes: z.union([z.literal(15), z.literal(30), z.literal(45)]),
+  dailyMinutes: z.number().int().min(1).max(maxDailyStudyMinutes),
 });
 const classroomInput = settingsInput.extend({ subjectId: z.string().min(1).max(40) });
 const customClassroomInput = settingsInput.extend({

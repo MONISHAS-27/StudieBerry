@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { aiFailureMessage, aiTimedOut, invalidAIOutput, type StructuredRequest, type StudyAI } from './ai';
 import type { CourseLesson, CourseTopic, CustomSubject } from './curriculum';
 import { referenceInstructions, referenceUrls } from './lesson-references';
-import type { StudyPlan } from './planner';
+import { studyStepMinutes, type StudyPlan } from './planner';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const normalize = (title: string) => title.normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
@@ -46,7 +46,11 @@ const examScope = (input: CustomCourseInput) => input.catalog?.category === 'Exa
   ? ' Stay within the named exam scope and use the supplied official syllabus as the reference. Make practice questions original. Never present them as official past questions.'
   : '';
 
-export class CourseGenerationError extends Error {}
+export class CourseGenerationError extends Error {
+  constructor(message: string, readonly timedOut: boolean) {
+    super(message);
+  }
+}
 
 const minimumRetryMs = 10_000;
 
@@ -55,11 +59,10 @@ async function generatePart<T>(ai: StudyAI, part: string, schema: z.ZodType<T>,
   const { $schema, ...format } = z.toJSONSchema(schema, { override: ({ jsonSchema }) => { delete jsonSchema.default; } });
   const isLesson = request.name === 'course_lesson';
   const isRoadmap = request.name === 'course_roadmap';
-  const maxAttemptMs = isLesson ? 85_000 : 40_000;
-  const maxRetryMs = isRoadmap ? 55_000 : maxAttemptMs;
-  // Reserve a full roadmap retry after the first timeout while leaving time for the database within Vercel's 120-second limit.
-  const generationBudgetMs = isRoadmap ? maxAttemptMs + maxRetryMs : isLesson ? 105_000 : 48_000;
+  const maxAttemptMs = isRoadmap ? 18_000 : isLesson ? 85_000 : 40_000;
+  const generationBudgetMs = isRoadmap ? 36_000 : isLesson ? 105_000 : 48_000;
   const deadline = performance.now() + generationBudgetMs;
+  let firstAttemptTimedOut = false;
   async function attempt(instructions: string, timeoutMs: number) {
     return schema.parse(await ai.generate({ ...request, instructions, format, timeoutMs }));
   }
@@ -68,15 +71,15 @@ async function generatePart<T>(ai: StudyAI, part: string, schema: z.ZodType<T>,
       return await attempt(request.instructions, maxAttemptMs);
     } catch (error) {
       const remaining = Math.floor(deadline - performance.now());
-      const timedOut = aiTimedOut(error);
-      if (remaining < minimumRetryMs || (!invalidAIOutput(error) && !timedOut)) throw error;
-      const retryInstructions = isRoadmap && timedOut
+      firstAttemptTimedOut = aiTimedOut(error);
+      if (remaining < minimumRetryMs || (!invalidAIOutput(error) && !firstAttemptTimedOut)) throw error;
+      const retryInstructions = isRoadmap && firstAttemptTimedOut
         ? ' Follow the schema exactly. Keep the description and headings concise and omit topics outside the main learning goal.'
         : ' Follow the schema exactly and remove repetition while keeping the required teaching detail.';
-      return await attempt(request.instructions + retryInstructions, Math.min(maxRetryMs, remaining));
+      return await attempt(request.instructions + retryInstructions, Math.min(maxAttemptMs, remaining));
     }
   } catch (error) {
-    throw new CourseGenerationError(`Could not finish the ${part}. ${aiFailureMessage(ai.provider, error)}`);
+    throw new CourseGenerationError(`Could not finish the ${part}. ${aiFailureMessage(error)}`, firstAttemptTimedOut || aiTimedOut(error));
   }
 }
 
@@ -99,11 +102,10 @@ export async function generateRoadmap(ai: StudyAI, id: string, input: CustomCour
     return topics.every(({ sections }) => sections.every((section) => !titles.has(normalize(section))));
   });
   const outline = await generatePart(ai, 'topic roadmap', schema, {
-    name: 'course_roadmap', maxTokens: 4200,
+    name: 'course_roadmap', maxTokens: 2048,
     instructions: instructions +
-      ' Plan backward from what the learner should be able to do. Make each topic a worthwhile lesson with a distinct skill, concept or application and enough substance for an explanation, a worked example and practice. Cover the important material for the goal without aiming for a fixed lesson count. Use two to six section headings to group related material inside each lesson.' +
-      ' Consolidate introductions, vocabulary, supplies, workspace setup, and comparisons of related tools or types where they support the same outcome. Do not repeat a section as a separate lesson or split a checklist or glossary across lessons. For painting, a single getting-started lesson can cover supplies, workspace and paint types. Those are sections inside the lesson, while a later lesson might teach mixing values to paint a form. Apply the same principle to every subject.' +
-      ' Return a short description and headings only. A parent and child must teach different skills. List each parent before its children, keep a branch together, set parent to 0 for a top-level topic, or use the one-based position of its direct parent.' +
+      ' Build a concise roadmap for the learner’s goal. Give each topic a distinct teachable skill and two or three short section headings. Combine setup, terminology, or related ideas where they support the same outcome. Keep topics essential to the goal. Use unique topic titles, and never repeat a topic title as a section heading.' +
+      ' Return a brief description and headings only. List each parent before its children and keep branches together. Use 0 for a top-level topic or the one-based position of its direct parent.' +
       (saved.length ? ' Keep the listed saved lessons. Plan only the remaining material, using substantive lessons to fill gaps and extend coverage.' : '') + examScope(input),
     input: { ...input, existingLessons: saved.map(({ title }) => title) },
   });
@@ -125,6 +127,18 @@ export async function generateRoadmap(ai: StudyAI, id: string, input: CustomCour
     ...(input.catalog ? { catalogSubjectId: input.catalog.id } : {}),
     lessons: saved, roadmap, detailedRoadmap: true, batchStart: existing?.batchStart ?? 0,
   } satisfies CustomSubject;
+}
+
+export function starterRoadmap(id: string, { title }: CustomCourseInput): CustomSubject {
+  return {
+    id, title, category: 'Custom subjects', description: 'A starting plan for practising your study goal and reviewing your progress.',
+    source: null, lessons: [], starterRoadmap: true,
+    roadmap: [
+      { id: 'lesson-1', title: 'Learn the essentials', parentId: null, sections: ['Key ideas for your goal', 'A simple worked example'] },
+      { id: 'lesson-2', title: 'Practise a core skill', parentId: null, sections: ['A guided exercise', 'Check your understanding'] },
+      { id: 'lesson-3', title: 'Apply and review', parentId: null, sections: ['An independent exercise', 'Review and next steps'] },
+    ],
+  };
 }
 
 export async function writeLesson(ai: StudyAI, input: CustomCourseInput, subject: CustomSubject, topic: CourseTopic, existing?: CourseLesson) {
@@ -155,7 +169,7 @@ export async function writeLesson(ai: StudyAI, input: CustomCourseInput, subject
   };
   const plan: StudyPlan = {
     source: 'ai',
-    steps: firstSession.map((task) => ({ lessonId: topic.id, task, minutes: input.dailyMinutes / 3 })),
+    steps: studyStepMinutes(input.dailyMinutes).map((minutes, index) => ({ lessonId: topic.id, task: firstSession[index], minutes })),
   };
   return { lesson, plan };
 }
