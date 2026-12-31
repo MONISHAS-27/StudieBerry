@@ -23,6 +23,7 @@ const ollamaResponse = chatMessage.extend({ done_reason: z.string().optional() }
 const errorResponse = z.object({ error: z.object({ code: z.number().int().min(400).max(599) }) });
 const museFreeModel = 'meta/muse-ember-1.1:free';
 const defaultNvidiaModel = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+const nvidiaRoadmapModel = 'nvidia/nemotron-3.5-lightning-30b-a3b';
 
 class AIHttpError extends Error {
   constructor(readonly status: number) {
@@ -36,31 +37,21 @@ export function invalidAIOutput(error: unknown) {
   return error instanceof IncompleteAIResponse || error instanceof z.ZodError || error instanceof SyntaxError;
 }
 
-function errorStatus(error: unknown) {
+export function aiErrorStatus(error: unknown) {
   return error instanceof AIHttpError || error instanceof OpenAI.APIError ? error.status : undefined;
 }
 
 export function aiTimedOut(error: unknown) {
-  const status = errorStatus(error);
+  const status = aiErrorStatus(error);
   return status === 408 || status === 504 || error instanceof OpenAI.APIConnectionTimeoutError ||
     (error instanceof Error && error.name === 'TimeoutError');
 }
 
-export function aiFailureMessage(provider: StudyAI['provider'], error: unknown) {
-  const name = { openrouter: 'OpenRouter', ollama: 'Ollama', openai: 'OpenAI', nvidia: 'NVIDIA' }[provider];
-  const status = errorStatus(error);
-  if (status === 401 || status === 403) return `${name} declined access. Check your API key, expiration, and permissions.`;
-  if (status === 402 || status === 429) return `${name} returned a credit or rate limit. Check the account and key limits before retrying.`;
-  if (status === 410 && provider === 'nvidia') {
-    return 'NVIDIA retired this model endpoint. Set NVIDIA_MODEL to an active model ID from NVIDIA Build and restart StudieBerry.';
-  }
-  if (status === 404) return `The selected model is unavailable on ${name}. Check that the configured model is active.`;
-  if (aiTimedOut(error)) {
-    return `${name} took too long to respond. Try again shortly.`;
-  }
-  if (invalidAIOutput(error)) return `${name} returned incomplete or invalid lesson data. Try again shortly.`;
-  if (status) return `${name} returned HTTP ${status}. Check the model or provider status before retrying.`;
-  return `StudieBerry could not reach ${name}. Check the connection to the AI service and try again.`;
+export function aiFailureMessage(error: unknown) {
+  if (aiTimedOut(error)) return 'This took longer than expected. Please try again.';
+  if (aiErrorStatus(error) === 429) return 'Study generation is busy right now. Please try again in a moment.';
+  if (invalidAIOutput(error)) return 'The result was incomplete. Please try again.';
+  return 'Study generation is temporarily unavailable. Please try again later.';
 }
 
 async function readHostedChat(response: Response) {
@@ -78,22 +69,31 @@ async function readHostedChat(response: Response) {
 function nvidiaAI(apiKey: string, model: string): StudyAI {
   return {
     provider: 'nvidia',
-    async generate({ instructions, input, format, maxTokens, timeoutMs = 60_000 }) {
-      const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+    async generate({ name, instructions, input, format, maxTokens, timeoutMs = 60_000 }) {
+      const roadmap = name === 'course_roadmap';
+      const selectedModel = roadmap && model === defaultNvidiaModel ? nvidiaRoadmapModel : model;
+      const signal = AbortSignal.timeout(timeoutMs);
+      const request = async (modelId: string) => readHostedChat(await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
         body: JSON.stringify({
-          model,
-          max_tokens: maxTokens + 2048,
+          model: modelId,
+          max_tokens: roadmap ? maxTokens : maxTokens + 2048,
           messages: [
             { role: 'system', content: `${instructions}\nReturn only JSON following this schema:\n${JSON.stringify(format)}` },
             { role: 'user', content: JSON.stringify(input) },
           ],
         }),
-      });
-      return readHostedChat(response);
+      }));
+      try {
+        return await request(selectedModel);
+      } catch (error) {
+        const status = aiErrorStatus(error);
+        if (selectedModel !== model && (status === 404 || status === 410)) return request(model);
+        throw error;
+      }
     },
   };
 }

@@ -85,6 +85,8 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     const original = await openPostgres(databaseUrl.href);
     try {
       await original.run('ALTER TABLE quiz_attempts ALTER COLUMN id TYPE INTEGER');
+      await original.run(`ALTER TABLE classrooms DROP CONSTRAINT classrooms_daily_minutes_check,
+        ADD CONSTRAINT classrooms_daily_minutes_check CHECK (daily_minutes IN (15, 30, 45))`);
       await original.run('DROP TABLE journal_tracking_rounds, journal_push_keys, journal_push_subscriptions');
       await original.run('DELETE FROM studieberry_schema_migrations WHERE version >= 2');
     } finally {
@@ -144,6 +146,8 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     expect((await migrated.get(notePath).expect(200)).body[0].reminderSent).toBe(true);
     await reminders.sendDue();
     expect(messages).toHaveLength(2);
+    const customTime = await migrated.put(classroomPath + '/settings').send({ goal: 'Review Python', dailyMinutes: 47 }).expect(200);
+    expect(customTime.body).toMatchObject({ dailyMinutes: 47, completedIds: ['python-1'] });
   } finally {
     await replica?.close();
     await app?.close();

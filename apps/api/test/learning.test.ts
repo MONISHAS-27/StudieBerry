@@ -10,6 +10,7 @@ import { serverAI, type StudyAI } from '../src/ai';
 import { subjects } from '../src/curriculum';
 import { activityDays } from '../src/database';
 import { createPlanner, type PlanInput, type Planner } from '../src/planner';
+import { tableSchema } from '../src/schema';
 
 let app: INestApplication | undefined;
 let temp: string | undefined;
@@ -98,7 +99,7 @@ describe('curriculum and learning API', () => {
     await server.put(`${classroom}/lessons/python-1/completion`).set('Cookie', cookie)
       .set('Sec-Fetch-Site', 'cross-site').send({}).expect(403);
     await server.post(`${classroom}/quiz-attempts`).set('Cookie', cookie).send({ answers: [0, 1, 3] }).expect(400);
-    await server.post('/api/classrooms').send({ subjectId: 'python', goal: 'A goal', dailyMinutes: 17 }).expect(400);
+    await server.post('/api/classrooms').send({ subjectId: 'python', goal: 'A goal', dailyMinutes: 0 }).expect(400);
     const repeat = await server.post('/api/classrooms').set('Cookie', cookie)
       .send({ subjectId: 'python', goal: 'Another goal', dailyMinutes: 15 }).expect(201);
     expect(repeat.body.id).toBe(id);
@@ -319,14 +320,46 @@ it('reports daily and cumulative lesson progress and recent marks by subject and
 });
 
 describe('classroom settings and archive', () => {
+  it('upgrades old SQLite study times without losing classroom order or progress', async () => {
+    temp = mkdtempSync(join(tmpdir(), 'studieberry-study-minutes-'));
+    const path = join(temp, 'test.sqlite');
+    const db = new DatabaseSync(path);
+    const session = 'a1000000-0000-4000-9000-000000000001';
+    try {
+      const legacy = tableSchema('sqlite').replace(/typeof\(daily_minutes\) = 'integer' AND daily_minutes BETWEEN 1 AND \d+/,
+        'daily_minutes IN (15, 30, 45)');
+      db.exec(legacy);
+      db.prepare('INSERT INTO sessions (id) VALUES (?)').run(session);
+      const insert = db.prepare('INSERT INTO classrooms (rowid, id, session_id, subject_id, goal, daily_minutes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      insert.run(2, 'python-room', session, 'python', 'Learn Python', 15, '2026-12-01T10:00:00Z');
+      insert.run(5, 'java-room', session, 'java', 'Learn Java', 30, '2026-12-01T10:00:00Z');
+      db.prepare('INSERT INTO completions VALUES (?, ?, ?)').run('python-room', 'python-1', '2026-12-01T12:00:00Z');
+    } finally {
+      db.close();
+    }
+    const server = await start(undefined, path);
+    const cookie = `learnmate_session=${session}`;
+    const rooms = await server.get('/api/classrooms').set('Cookie', cookie).expect(200);
+    expect(rooms.body).toMatchObject([{ id: 'java-room', dailyMinutes: 30 }, { id: 'python-room', dailyMinutes: 15, completedIds: ['python-1'] }]);
+    await server.put('/api/classrooms/python-room/settings').set('Cookie', cookie)
+      .send({ goal: 'Learn Python', dailyMinutes: 1 }).expect(200);
+    const plan = await server.post('/api/classrooms/python-room/study-plan').set('Cookie', cookie).send({}).expect(200);
+    expect(plan.body.steps).toMatchObject([{ lessonId: 'python-2', minutes: 1 }]);
+    await app!.close();
+    app = undefined;
+    const restarted = await start(undefined, path);
+    const saved = await restarted.get('/api/classrooms/python-room').set('Cookie', cookie).expect(200);
+    expect(saved.body).toMatchObject({ dailyMinutes: 1, completedIds: ['python-1'], plan: plan.body });
+  });
+
   it('invalidates the old plan only when settings or progress change', async () => {
     const server = await start();
     const { id, cookie } = await createPython(server);
     const classroom = `/api/classrooms/${id}`;
     const current = (await server.post(`${classroom}/study-plan`).set('Cookie', cookie).send({}).expect(200)).body;
-    const change = { goal: 'Practice Python loops', dailyMinutes: 15 };
+    const change = { goal: 'Practice Python loops', dailyMinutes: 17 };
     await server.put(`${classroom}/settings`).send(change).expect(404);
-    await server.put(`${classroom}/settings`).set('Cookie', cookie).send({ ...change, dailyMinutes: 20 }).expect(400);
+    await server.put(`${classroom}/settings`).set('Cookie', cookie).send({ ...change, dailyMinutes: 20.5 }).expect(400);
     const same = await server.put(`${classroom}/settings`).set('Cookie', cookie)
       .send({ goal: 'Learn simple automation', dailyMinutes: 30 }).expect(200);
     expect(same.body.plan).toEqual(current);
@@ -339,7 +372,7 @@ describe('classroom settings and archive', () => {
     expect(afterCompletion.body).toMatchObject({ completedIds: ['python-1'], nextLessonId: 'python-2', plan: null });
     const next = (await server.post(`${classroom}/study-plan`).set('Cookie', cookie).send({}).expect(200)).body;
     expect(next.steps.map(({ lessonId }: { lessonId: string }) => lessonId)).toEqual(['python-2', 'python-2', 'python-2']);
-    expect(next.steps.map(({ minutes }: { minutes: number }) => minutes)).toEqual([5, 5, 5]);
+    expect(next.steps.map(({ minutes }: { minutes: number }) => minutes)).toEqual([6, 6, 5]);
     await complete();
     expect((await server.get(classroom).set('Cookie', cookie).expect(200)).body.plan).toEqual(next);
   });
@@ -560,7 +593,7 @@ describe('OpenRouter Muse Ember', () => {
         const lesson = await firstLesson(server, account, outline.body).expect(reply === 'late-limit' ? 503 : 200);
         if (reply === 'late-limit') {
           expect(lesson.body.message).toContain('lesson');
-          expect(lesson.body.message).toContain('credit or rate limit');
+          expect(lesson.body.message).toContain('Study generation is busy');
           expect(lesson.body.message).not.toContain('Provider details');
           expect((await server.get(`/api/classrooms/${outline.body.id}`).set('Cookie', account).expect(200)).body).toEqual(outline.body);
         } else {
@@ -569,7 +602,7 @@ describe('OpenRouter Muse Ember', () => {
       } else {
         expect((await server.get('/api/classrooms').set('Cookie', account).expect(200)).body).toEqual([]);
         expect(outline.body.message).toContain('topic roadmap');
-        expect(outline.body.message).toContain(reply === 'empty' ? 'incomplete or invalid' : 'credit or rate limit');
+        expect(outline.body.message).toContain(reply === 'empty' ? 'The result was incomplete' : 'Study generation is busy');
         expect(outline.body.message).not.toContain('Provider details');
       }
 
@@ -623,7 +656,9 @@ it.each([
       expect(init.headers).toEqual({ Authorization: 'Bearer test-nvidia-key', 'Content-Type': 'application/json' });
       expect(init.signal).toBeInstanceOf(AbortSignal);
       const payload = JSON.parse(String(init.body));
-      expect(payload.model).toBe(model);
+      const isLesson = Boolean(JSON.parse(payload.messages[1].content).topic);
+      expect(payload.model).toBe(isLesson || setting ? model : 'nvidia/nemotron-3.5-lightning-30b-a3b');
+      if (!isLesson) expect(payload.max_tokens).toBe(2048);
       expect(payload.messages[0].content).toContain('Return only JSON following this schema');
     }
   } finally {
@@ -631,7 +666,26 @@ it.each([
   }
 });
 
-it('explains a retired NVIDIA endpoint and saves no partial classroom', async () => {
+it('uses the standard model within the same deadline if the faster roadmap model is unavailable', async () => {
+  const fetchNvidia = vi.fn(async (_url: string, _init: RequestInit) => Response.json({
+    choices: [{ message: { content: JSON.stringify(roadmapDraft) } }],
+  })).mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetchNvidia);
+  try {
+    const server = await start(undefined, ':memory:', undefined, serverAI({ NVIDIA_API_KEY: 'test-nvidia-key' }));
+    const cookie = await signUp(server);
+    const created = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
+    expect(created.body).toMatchObject({ starterRoadmap: false, totalLessons: 22 });
+    expect(fetchNvidia.mock.calls.map(([, init]) => JSON.parse(String(init.body)).model)).toEqual([
+      'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    ]);
+    expect(fetchNvidia.mock.calls[0][1].signal).toBe(fetchNvidia.mock.calls[1][1].signal);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps provider details out of errors and saves no partial classroom', async () => {
   const fetchNvidia = vi.fn(async () => new Response(null, { status: 410 }));
   vi.stubGlobal('fetch', fetchNvidia);
   try {
@@ -639,7 +693,7 @@ it('explains a retired NVIDIA endpoint and saves no partial classroom', async ()
     const server = await start(undefined, ':memory:', undefined, ai);
     const cookie = await signUp(server);
     const response = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(503);
-    expect(response.body.message).toContain('NVIDIA retired this model endpoint. Set NVIDIA_MODEL');
+    expect(response.body.message).toBe('Could not finish the topic roadmap. Study generation is temporarily unavailable. Please try again later.');
     expect((await server.get('/api/classrooms').set('Cookie', cookie).expect(200)).body).toEqual([]);
     expect(fetchNvidia).toHaveBeenCalledOnce();
   } finally {
@@ -818,7 +872,7 @@ describe('custom subjects', () => {
     await server.post(url + '/final-quiz').set('Cookie', cookie).send({}).expect(409);
     expect(course.plan.steps).toEqual(legacyOutline.firstSession.map((task) => ({ task, lessonId: 'lesson-1', minutes: 5 })));
     expect(generate).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      name: 'course_roadmap', input: { ...customInput, existingLessons: [] }, timeoutMs: 40_000,
+      name: 'course_roadmap', input: { ...customInput, existingLessons: [] }, timeoutMs: 18_000,
     }));
     expect(generate).toHaveBeenNthCalledWith(2, expect.objectContaining({
       name: 'course_lesson', input: expect.objectContaining({ topic: course.roadmap[0] }), timeoutMs: 85_000,
@@ -861,7 +915,7 @@ describe('custom subjects', () => {
 
     generate.mockRejectedValueOnce(new DOMException('Provider timed out', 'TimeoutError'))
       .mockRejectedValueOnce(new DOMException('Provider timed out', 'TimeoutError'));
-    expect((await unlock(2).expect(503)).body.message).toContain('Ollama took too long to respond');
+    expect((await unlock(2).expect(503)).body.message).toContain('This took longer than expected');
     expect((await restarted.get(url).set('Cookie', cookie)).body).toMatchObject({
       completedIds: ['lesson-1'], nextBatchReady: true,
     });
@@ -1022,8 +1076,8 @@ describe('custom subjects', () => {
       const created = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(customInput).expect(201);
       expect(created.body).toMatchObject({ totalLessons: 22, lessons: [], draft: true });
       expect(generate.mock.calls.map(([{ name, timeoutMs }]) => ({ name, timeoutMs }))).toEqual([
-        { name: 'course_roadmap', timeoutMs: 40_000 },
-        { name: 'course_roadmap', timeoutMs: 55_000 },
+        { name: 'course_roadmap', timeoutMs: 18_000 },
+        { name: 'course_roadmap', timeoutMs: 18_000 },
       ]);
     } finally {
       clock.mockRestore();
@@ -1043,6 +1097,26 @@ describe('custom subjects', () => {
     expect(preview.body.lessons).toHaveLength(1);
     expect(generate.mock.calls.map(([request]) => request.name))
       .toEqual(['course_roadmap', 'course_lesson', 'course_lesson']);
+  });
+
+  it('saves a labeled starter when both roadmap attempts time out and lets the learner replace it', async () => {
+    let now = Date.parse('2026-12-12T10:00:00Z');
+    const timeout = new DOMException('Private provider timing information', 'TimeoutError');
+    const generate = vi.fn(async (request: Parameters<StudyAI['generate']>[0]) => courseDraft(request))
+      .mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout);
+    const server = await start(undefined, ':memory:', () => new Date(now), { provider: 'nvidia', generate });
+    const cookie = await signUp(server);
+    const input = { ...customInput, dailyMinutes: 23 };
+    const created = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(input).expect(201);
+    expect(created.body).toMatchObject({ starterRoadmap: true, draft: true, lessons: [], totalLessons: 3, dailyMinutes: 23 });
+    expect(generate).toHaveBeenCalledTimes(2);
+    const reopened = await server.post('/api/classrooms/custom').set('Cookie', cookie).send(input).expect(201);
+    expect(reopened.body.id).toBe(created.body.id);
+    now += 36_000;
+    const improved = await server.post(`/api/classrooms/${created.body.id}/expand`).set('Cookie', cookie).send({}).expect(200);
+    expect(improved.body).toMatchObject({ id: created.body.id, starterRoadmap: false, draft: true, totalLessons: 22 });
+    const lesson = await firstLesson(server, cookie, improved.body).expect(200);
+    expect(lesson.body.plan.steps.map(({ minutes }: { minutes: number }) => minutes)).toEqual([8, 8, 7]);
   });
 
   it('lets a focused subject use one lesson with three review questions', async () => {
@@ -1098,10 +1172,10 @@ describe('study planner', () => {
   ])('connects to Ollama and handles $outcome', async ({ status, reply, source }) => {
     const fetchOllama = vi.fn(async (_url: URL, init: RequestInit) => {
       const sent = JSON.parse(String(init.body));
-      const input = JSON.parse(sent.messages[1].content) as PlanInput & { minutesPerStep: number };
+      const input = JSON.parse(sent.messages[1].content) as PlanInput & { stepMinutes: number[] };
       const content = reply === 'valid' ? JSON.stringify({
-        steps: ['Read the example.', 'Try the practice task.', 'Recall one idea.'].map((task) =>
-          ({ lessonId: input.focusId, task, minutes: input.minutesPerStep })),
+        steps: ['Read the example.', 'Try the practice task.', 'Recall one idea.'].map((task, index) =>
+          ({ lessonId: input.focusId, task, minutes: input.stepMinutes[index] })),
       }) : 'not a JSON study plan';
       return Response.json({ message: { content } }, { status });
     });

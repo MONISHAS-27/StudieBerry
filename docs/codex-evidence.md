@@ -44,6 +44,12 @@ The user reported “subject generation fails” and shared the mobile error “
 
 The regression test reproduced the HTTP 503 before the fix and verified that the same request creates a draft after the retry. Lint, the Vercel build, 56 automated tests, and 18 browser tests passed, including PostgreSQL coverage. A touch-enabled Chromium session at 390 × 844 showed the progress message and opened the draft when the packaged function retried a simulated NVIDIA timeout. The smoke test used the default NVIDIA model ID with a stubbed response. Live NVIDIA timing was unavailable in this workspace.
 
+The user reported “still same issue” after deployment `a349c57` and asked to replace the provider-specific error and remove the fixed study-time choices. The old NVIDIA roadmap request could use 6,248 tokens and spend 95 seconds on two attempts. The updated default uses the Nemotron 3.5 Lightning model for a compact outline, caps that request at 2,048 tokens, and allows 36 seconds across both attempts. A custom subject saves a labeled starter draft if the roadmap times out. Learner messages use plain language, and Vercel logs retain the provider and failure status for diagnosis. A numeric input accepts 1–1,440 whole minutes. SQLite upgrades older files in place, and PostgreSQL migration 6 widens the valid range while preserving existing classroom records.
+
+Lint, the Vercel build, 59 automated tests, and 18 browser tests passed with local PostgreSQL. A mobile Chromium check with the packaged Vercel function entered 27 minutes, saved a starter draft after two simulated timeouts, and replaced it with the full roadmap on retry. A release check rejected schema version 5, then accepted 47 minutes on an existing classroom after migration 6. The provider was stubbed, and hosted NVIDIA latency remains unmeasured.
+
+The user shared a reference and asked to “add study time and units in studieberry theme ui.” The shared classroom form now shows outlined Study time and Unit fields side by side. Changing the unit keeps the duration, and both units save through the existing minute-based setting. Mobile browser coverage verifies that 1.5 hours converts to 90 minutes, that the saved duration survives a reload, and that generation errors preserve the form. Lint, the Vercel build, all 59 automated tests, and all 18 browser tests passed with local PostgreSQL.
+
 ## Demo
 
 1. Open the catalog, create a Python classroom, set a 15-minute budget, and generate a plan. [Study plan in Chromium](demo/python-study-plan.png)

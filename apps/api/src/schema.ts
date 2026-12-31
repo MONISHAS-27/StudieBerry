@@ -1,3 +1,20 @@
+export const maxDailyStudyMinutes = 24 * 60;
+
+export function classroomTableSchema(dialect: 'sqlite' | 'postgres', table: 'classrooms' | 'classrooms_with_custom_minutes' = 'classrooms') {
+  const sequence = dialect === 'postgres' ? '\n      sequence_id BIGINT GENERATED ALWAYS AS IDENTITY,' : '';
+  const wholeMinutes = dialect === 'sqlite' ? "typeof(daily_minutes) = 'integer' AND " : '';
+  return `CREATE TABLE IF NOT EXISTS ${table} (
+      id TEXT PRIMARY KEY,${sequence}
+      session_id TEXT NOT NULL REFERENCES sessions(id),
+      subject_id TEXT NOT NULL,
+      goal TEXT NOT NULL,
+      daily_minutes INTEGER NOT NULL CHECK (${wholeMinutes}daily_minutes BETWEEN 1 AND ${maxDailyStudyMinutes}),
+      created_at TEXT NOT NULL,
+      draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1)),
+      UNIQUE (session_id, subject_id)
+    );`;
+}
+
 export function tableSchema(dialect: 'sqlite' | 'postgres') {
   const timestamp = dialect === 'postgres' ? 'BIGINT' : 'INTEGER';
   const sequence = dialect === 'postgres' ? '\n      sequence_id BIGINT GENERATED ALWAYS AS IDENTITY,' : '';
@@ -50,16 +67,7 @@ export function tableSchema(dialect: 'sqlite' | 'postgres') {
       retry_at ${timestamp} NOT NULL DEFAULT 0,
       sent_at ${timestamp}
     );
-    CREATE TABLE IF NOT EXISTS classrooms (
-      id TEXT PRIMARY KEY,${sequence}
-      session_id TEXT NOT NULL REFERENCES sessions(id),
-      subject_id TEXT NOT NULL,
-      goal TEXT NOT NULL,
-      daily_minutes INTEGER NOT NULL CHECK (daily_minutes IN (15, 30, 45)),
-      created_at TEXT NOT NULL,
-      draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1)),
-      UNIQUE (session_id, subject_id)
-    );
+    ${classroomTableSchema(dialect)}
     CREATE TABLE IF NOT EXISTS custom_subjects (
       classroom_id TEXT PRIMARY KEY REFERENCES classrooms(id),
       session_id TEXT NOT NULL REFERENCES sessions(id),

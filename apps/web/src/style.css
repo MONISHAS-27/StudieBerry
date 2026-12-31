@@ -524,6 +524,12 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .course-footer > span { display: flex; gap: 5px; align-items: center; }
 .classroom-form { padding: 18px; margin-bottom: 18px; max-width: 600px; display: grid; gap: 8px; }
 textarea, select, input[type="search"], .classroom-form input { color: var(--ink); width: 100%; border: 1px solid var(--field-line); border-radius: 8px; padding: 8px 10px; background: white; }
+.study-duration-fields { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 10px; width: 100%; max-width: 24rem; margin-top: 7px; }
+.study-duration-control { position: relative; min-width: 0; }
+.study-duration-control label { position: absolute; z-index: 1; inset-block-start: 0; inset-inline-start: 8px; transform: translateY(-50%); padding-inline: 4px; color: var(--accent-deep); background: var(--paper); font-size: 12px; font-weight: 650; line-height: 1.2; }
+.study-duration-control :is(input, select) { min-height: 44px; }
+.study-duration-control select { appearance: none; padding-inline-end: 31px; }
+.study-duration-control svg { position: absolute; inset-block-start: 50%; inset-inline-end: 10px; transform: translateY(-50%); color: var(--accent-deep); pointer-events: none; }
 textarea { min-height: 80px; resize: vertical; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .course-heading { display: flex; gap: 13px; align-items: center; overflow-wrap: anywhere; }

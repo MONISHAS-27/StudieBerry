@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
-  Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
+  Check, ChevronDown, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
   LibraryBig, ListChecks, Lock, NotebookPen, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Sparkles, Target, Terminal, Trash2, Trophy, UserRound, X,
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type DiaryToday, type LessonReference, type QuizResult, type StudyPlan, type Subject } from './api';
@@ -188,6 +188,10 @@ function TimesheetRoute() {
 }
 
 type ClassroomSettings = Pick<Classroom, 'goal' | 'dailyMinutes'>;
+type StudyTimeUnit = 'minutes' | 'hours';
+const minutesPerHour = 60;
+const hoursPerDay = 24;
+const maxDailyStudyMinutes = hoursPerDay * minutesPerHour;
 
 function ClassroomForm({ subject, settings, initialTitle, generateCatalog, save, cancel }: {
   subject?: Subject; settings?: ClassroomSettings; initialTitle?: string; generateCatalog?: boolean;
@@ -196,15 +200,35 @@ function ClassroomForm({ subject, settings, initialTitle, generateCatalog, save,
   const formId = useId();
   const [title, setTitle] = useState(initialTitle ?? '');
   const [goal, setGoal] = useState(settings?.goal ?? '');
-  const [minutes, setMinutes] = useState(settings?.dailyMinutes ?? 30);
+  const [studyTime, setStudyTime] = useState(String(settings?.dailyMinutes ?? 30));
+  const [studyUnit, setStudyUnit] = useState<StudyTimeUnit>('minutes');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const hours = studyUnit === 'hours';
+
+  function changeStudyUnit(next: StudyTimeUnit) {
+    if (next === studyUnit) return;
+    if (studyTime) {
+      const amount = Number(studyTime);
+      const converted = hours ? amount * minutesPerHour : amount / minutesPerHour;
+      setStudyTime(String(Number(converted.toFixed(hours ? 6 : 8))));
+    }
+    setStudyUnit(next);
+    setError('');
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const chosenMinutes = Number(studyTime) * (hours ? minutesPerHour : 1);
+    const dailyMinutes = Math.round(chosenMinutes);
+    if (!Number.isFinite(chosenMinutes) || Math.abs(chosenMinutes - dailyMinutes) > 0.000001 || dailyMinutes < 1 || dailyMinutes > maxDailyStudyMinutes) {
+      setError('Choose a study time from 1 minute to 24 hours in whole minutes. For example, 1.5 hours is 90 minutes.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      await save({ goal, dailyMinutes: minutes }, title);
+      await save({ goal, dailyMinutes }, title);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -223,12 +247,25 @@ function ClassroomForm({ subject, settings, initialTitle, generateCatalog, save,
     </>}
     <label htmlFor={`${formId}-goal`}>What do you want to learn?</label>
     <textarea autoFocus={Boolean(subject)} required minLength={3} maxLength={240} id={`${formId}-goal`} value={goal} onChange={(event) => setGoal(event.target.value)} placeholder="For example, learn enough to solve beginner exercises" disabled={busy} />
-    <label htmlFor={`${formId}-minutes`}>Daily study time</label>
-    <select id={`${formId}-minutes`} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} disabled={busy}>
-      {[15, 30, 45].map((value) => <option key={value} value={value}>{value} minutes</option>)}
-    </select>
+    <div className="study-duration-fields">
+      <div className="study-duration-control">
+        <label htmlFor={`${formId}-study-time`}>Study time</label>
+        <input id={`${formId}-study-time`} type="number" inputMode={hours ? 'decimal' : 'numeric'}
+          min={hours ? 0 : 1} max={hours ? hoursPerDay : maxDailyStudyMinutes} step={hours ? 'any' : 1} required
+          value={studyTime} onChange={(event) => { setStudyTime(event.target.value); setError(''); }} disabled={busy} />
+      </div>
+      <div className="study-duration-control">
+        <label htmlFor={`${formId}-study-unit`}>Unit</label>
+        <select id={`${formId}-study-unit`} value={studyUnit} disabled={busy}
+          onChange={(event) => changeStudyUnit(event.target.value as StudyTimeUnit)}>
+          <option value="minutes">Minutes</option>
+          <option value="hours">Hours</option>
+        </select>
+        <ChevronDown size={16} aria-hidden="true" />
+      </div>
+    </div>
     {error && <p className="error" role="alert">{error}</p>}
-    {(!subject || generateCatalog) && busy && <p role="status">Building the topic roadmap. This can take up to two minutes.</p>}
+    {(!subject || generateCatalog) && busy && <p role="status">Building the topic roadmap…</p>}
     <div className="actions"><button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
       <button className="button primary" disabled={busy}>{busy ? (generateCatalog ? 'Generating…' : subject ? 'Saving…' : 'Creating…')
         : settings ? 'Save settings' : generateCatalog ? 'Generate classroom' : subject ? 'Create classroom' : 'Generate course'}</button></div>
@@ -545,8 +582,13 @@ function ClassroomPage() {
     {classroom.draft ? <BackLink to="/courses">Courses</BackLink> : <BackLink to="/">Dashboard</BackLink>}
     <div className="page-heading course-heading"><CourseIcon id={classroom.catalogSubjectId ?? classroom.subject.id} /><div><h1>{classroom.subject.title}</h1><p>{classroom.goal}</p></div></div>
     {classroom.draft ? <div className="panel archive-notice">
-      <div><h2>Course draft</h2><p>Review the roadmap and first lesson before adding this course to your classroom.</p></div>
+      <div><h2>{classroom.starterRoadmap ? 'Starter roadmap' : 'Course draft'}</h2>
+        <p>{classroom.starterRoadmap ? 'Full roadmap generation took too long. You can start with this outline or try again.'
+          : 'Review the roadmap and first lesson before adding this course to your classroom.'}</p></div>
       <div className="classroom-actions">
+        {classroom.starterRoadmap && <button className="button secondary" disabled={busy} onClick={() => updateCourse('expand')}>
+          <Sparkles size={16} aria-hidden="true" /> {action === 'expand' ? 'Generating…' : 'Generate full roadmap'}
+        </button>}
         <button className="button primary" onClick={addToClassroom} disabled={busy || !classroom.lessons.length}>
           <Plus size={16} /> {action === 'add' ? 'Adding…' : 'Add to classroom'}
         </button>
@@ -593,8 +635,8 @@ function ClassroomPage() {
     </dialog>}
     {state?.showFallback && classroom.source && !status && !action &&
       <p className="classroom-status" role="status">AI couldn’t generate the classroom. The example lessons are available below.</p>}
-    {action === 'generate-classroom' && <p className="classroom-status" role="status">Building the topic roadmap. This can take up to two minutes.</p>}
-    {action === 'expand' && <p className="classroom-status" role="status">Building headings for the rest of the course…</p>}
+    {action === 'generate-classroom' && <p className="classroom-status" role="status">Building the topic roadmap…</p>}
+    {action === 'expand' && <p className="classroom-status" role="status">Building the topic roadmap…</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {status && <p className="classroom-status" role="status">{status}</p>}
     {editing && <ClassroomForm subject={classroom.subject} settings={classroom} save={saveSettings} cancel={() => setEditing(false)} />}

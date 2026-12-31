@@ -39,6 +39,7 @@ export type CustomSubject = Omit<CatalogSubject, 'source' | 'lessons'> & {
   lessons: CourseLesson[];
   modules?: CourseModule[];
   roadmap?: CourseTopic[];
+  starterRoadmap?: boolean;
   detailedRoadmap?: boolean;
   batchStart?: number;
   quiz?: { lessonId: string; question: CourseQuestion }[];
