@@ -136,7 +136,7 @@ test('prefills a custom subject from search and preserves the form when AI is un
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test('shows highlighting in a lesson preview and enables it after adding the course', async ({ page }) => {
+test('shows the Highlight tour in a preview and enables Highlighter when the course is added from the lesson', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 812 });
   const created = await page.request.post('/api/classrooms', {
     data: { subjectId: 'python', goal: 'Learn Python variables', dailyMinutes: 15 },
@@ -159,20 +159,46 @@ test('shows highlighting in a lesson preview and enables it after adding the cou
   });
 
   await page.goto(`${coursePath}/lessons/python-1`);
-  const highlight = page.getByRole('button', { name: 'Highlight', exact: true });
+  const highlight = page.getByRole('button', { name: 'Highlighter', exact: true });
   await expect(highlight).toBeVisible();
   await expect(highlight).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Highlight tour', exact: true })).toHaveCount(0);
-  await expect(highlight).toHaveAccessibleDescription('Add this course to your classroom to enable highlighting.');
+  const lockedControl = page.getByRole('group', { name: 'Highlighter' });
+  const lockedHint = lockedControl.getByText('Add to classroom to use Highlighter');
+  await expect(lockedHint).toBeHidden();
+  await lockedControl.hover();
+  await expect(lockedHint).toBeVisible();
+  await expect(highlight).toHaveAccessibleDescription('Add to classroom to use Highlighter');
+
+  const tourButton = page.getByRole('button', { name: 'Highlight tour', exact: true });
+  const add = page.getByRole('button', { name: 'Add to classroom', exact: true });
+  const [addBox, highlighterBox, tourBox] = await Promise.all([add.boundingBox(), highlight.boundingBox(), tourButton.boundingBox()]);
+  const rowCenter = addBox!.y + addBox!.height / 2;
+  expect(Math.abs(highlighterBox!.y + highlighterBox!.height / 2 - rowCenter)).toBeLessThan(1);
+  expect(Math.abs(tourBox!.y + tourBox!.height / 2 - rowCenter)).toBeLessThan(1);
+  await expect(highlight.locator('svg')).toBeVisible();
+  await expect(highlight).toHaveCSS('white-space', 'nowrap');
+  await expect(tourButton).toHaveCSS('border-top-width', '0px');
+  await expect(tourButton).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const tourHint = tourButton.getByText('Highlight tour', { exact: true });
+  await expect(tourHint).toBeHidden();
+  await tourButton.hover();
+  await expect(tourHint).toBeVisible();
+  await tourButton.click();
+  const tour = page.getByRole('dialog', { name: 'Highlight tour' });
+  await expect(tour.getByRole('heading', { name: 'Turn on Highlighter' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Next', exact: true }).click();
+  await tour.getByRole('button', { name: 'Next', exact: true }).click();
+  await tour.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(tour).toBeHidden();
+  await expect(highlight).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(highlightRequests).toEqual([]);
 
-  await page.getByRole('link', { name: 'Back to draft' }).click();
-  await page.getByRole('button', { name: 'Add to classroom' }).click();
-  await expect(page.getByText('Course added to your classrooms.')).toBeVisible();
-  await page.locator('.roadmap').getByRole('link', { name: /Variables and types/ }).click();
+  await add.click();
   await expect(highlight).toBeEnabled();
+  await expect(page).toHaveURL(`${coursePath}/lessons/python-1`);
+  await expect(add).toHaveCount(0);
   await highlight.click();
   const explanation = page.locator('[data-highlight-block="explanation"]');
   const selected = await explanation.evaluate((block) => {
@@ -215,7 +241,7 @@ test('retries a failed highlights request without leaving the Highlight tour', a
   await expect(tryHighlighting).toBeEnabled();
   expect(highlightLoads).toBe(2);
   await tryHighlighting.click();
-  await expect(page.getByRole('button', { name: 'Highlight', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Highlighter', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('studies Python and sees persisted activity on the dashboard', async ({ page }) => {
@@ -264,7 +290,7 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible();
   await page.getByRole('button', { name: 'Highlight tour', exact: true }).click();
   const highlightTour = page.getByRole('dialog', { name: 'Highlight tour' });
-  await expect(highlightTour.getByRole('heading', { name: 'Turn on Highlight' })).toBeVisible();
+  await expect(highlightTour.getByRole('heading', { name: 'Turn on Highlighter' })).toBeVisible();
   await expect(highlightTour).toHaveAttribute('data-anchored', '');
   await highlightTour.getByRole('button', { name: 'Next' }).click();
   await expect(highlightTour.getByRole('heading', { name: 'Select lesson text' })).toBeFocused();
@@ -283,7 +309,7 @@ test('studies Python and sees persisted activity on the dashboard', async ({ pag
   });
   await page.getByRole('button', { name: 'Save highlights', exact: true }).click();
   await expect(page.locator('mark.lesson-highlight')).toHaveText('variable');
-  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.getByRole('button', { name: 'Highlighter', exact: true }).click();
   await page.locator('[data-highlight-block="explanation"]').evaluate((block) => {
     const tail = block.lastChild as Text;
     const range = document.createRange();

@@ -1,5 +1,5 @@
-import { Pencil } from 'lucide-react';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { CircleQuestionMark, Highlighter } from 'lucide-react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from './account';
 import { api, type Lesson } from './api';
 import LoadingIndicator from './loading-indicator';
@@ -12,7 +12,7 @@ type LessonHighlight = { block: string; start: number; end: number; text: string
 type SelectedHighlight = { highlight: LessonHighlight; range: Range };
 const draftHighlightName = 'lesson-highlight-draft';
 const highlightSteps: readonly TourStep[] = [
-  { title: 'Turn on Highlight', description: 'Choose Highlight in a lesson you’ve added to your classroom.', anchor: 'highlight-button' },
+  { title: 'Turn on Highlighter', description: 'Choose Highlighter in a lesson you’ve added to your classroom.', anchor: 'highlight-button' },
   { title: 'Select lesson text', description: 'Drag over a passage, or press and hold on mobile. You can select several passages before saving.', anchor: 'highlight-text' },
   { title: 'Save your highlights', description: 'Choose Save highlights when you’re done. Your saved highlights will be there when you reopen this lesson.', anchor: 'highlight-tools' },
 ];
@@ -99,7 +99,9 @@ function LessonText({ lesson, highlights }: { lesson: ReadableLesson; highlights
   </>;
 }
 
-function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: string }) {
+type LessonHighlightsProps = { lesson: ReadableLesson; path?: string; previewAction?: ReactNode };
+
+function AnnotatedLesson({ lesson, path, previewAction }: LessonHighlightsProps) {
   const saved = useData<LessonHighlight[]>(path ?? null);
   const accountId = useAuth().data?.account?.id;
   const previewHelp = useId();
@@ -163,8 +165,10 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
   }
 
   function closeHighlightTour() {
-    if (accountId) setTourPreference(accountId, 'highlight');
-    setTipSeen(true);
+    if (path) {
+      if (accountId) setTourPreference(accountId, 'highlight');
+      setTipSeen(true);
+    }
     setTourIndex(undefined);
   }
 
@@ -188,22 +192,30 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
   </p>;
 
   return <>
-    <div className="lesson-highlight-tools" data-tour-anchor="highlight-tools">
-      <button type="button" className="button secondary" aria-pressed={selecting} disabled={!path || !saved.data || saving}
-        data-tour-anchor="highlight-button" aria-describedby={path ? undefined : previewHelp}
-        onClick={() => {
-          if (selecting) {
-            endSelection();
-            setError('');
-          } else beginSelection();
-        }}>
-        <Pencil size={16} aria-hidden="true" /> Highlight
-      </button>
-      {path && !selecting && <>
-        <button className="text-link highlight-tour-link" type="button" onClick={() => setTourIndex(0)}>Highlight tour</button>
-        {showTip && <p className="highlight-instruction">Learn how to mark passages and find them again in this lesson.</p>}
+    <div className={`lesson-highlight-tools${previewAction ? ' lesson-preview-tools' : ''}`} data-tour-anchor="highlight-tools">
+      {previewAction}
+      <div className="highlighter-control" role={path ? undefined : 'group'} tabIndex={path ? undefined : 0}
+        aria-label={path ? undefined : 'Highlighter'} aria-describedby={path ? undefined : previewHelp}>
+        <button type="button" className="button secondary" aria-pressed={selecting} disabled={!path || !saved.data || saving}
+          data-tour-anchor="highlight-button" aria-describedby={path ? undefined : previewHelp}
+          onClick={() => {
+            if (selecting) {
+              endSelection();
+              setError('');
+            } else beginSelection();
+          }}>
+          <Highlighter size={16} aria-hidden="true" /> Highlighter
+        </button>
+        {!path && <span className="highlight-tooltip" id={previewHelp}>Add to classroom to use Highlighter</span>}
+      </div>
+      {!selecting && <>
+        <button className="button highlight-tour-button" type="button" aria-label="Highlight tour"
+          aria-haspopup="dialog" onClick={() => setTourIndex(0)}>
+          <CircleQuestionMark size={19} aria-hidden="true" />
+          <span className="highlight-tooltip" aria-hidden="true">Highlight tour</span>
+        </button>
+        {path && showTip && <p className="highlight-instruction">Learn how to mark passages and find them again in this lesson.</p>}
       </>}
-      {!path && <p className="highlight-instruction" id={previewHelp}>Add this course to your classroom to enable highlighting.</p>}
       {selecting && <>
         <button className="button primary" disabled={!pending.length || saving} onClick={saveHighlight}>
           {saving ? 'Saving…' : 'Save highlights'}
@@ -217,17 +229,18 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
     </div>
     <div className="lesson-content" ref={content}><LessonText lesson={lesson} highlights={saved.data ?? []} /></div>
     {tourIndex !== undefined && <TourDialog label="Highlight tour" steps={highlightSteps} index={tourIndex}
-      finishLabel="Try highlighting" ready={Boolean(saved.data)} onStep={setTourIndex} onSkip={closeHighlightTour} onFinish={() => {
+      finishLabel={path ? 'Try highlighting' : 'Done'} ready={!path || Boolean(saved.data)}
+      onStep={setTourIndex} onSkip={closeHighlightTour} onFinish={() => {
         closeHighlightTour();
-        beginSelection();
+        if (path) beginSelection();
       }}>
-      {tourIndex === highlightSteps.length - 1 && !saved.data && (
+      {path && tourIndex === highlightSteps.length - 1 && !saved.data && (
         loadError || <LoadingIndicator className="highlight-instruction" label="Loading highlights…" />
       )}
     </TourDialog>}
   </>;
 }
 
-export default function LessonHighlights({ lesson, path }: { lesson: ReadableLesson; path?: string }) {
-  return <AnnotatedLesson key={path} lesson={lesson} path={path} />;
+export default function LessonHighlights(props: LessonHighlightsProps) {
+  return <AnnotatedLesson key={props.path} {...props} />;
 }
