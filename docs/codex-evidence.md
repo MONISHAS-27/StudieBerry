@@ -54,6 +54,8 @@ Lint, the Vercel build, 59 automated tests, and 18 browser tests passed with loc
 
 The user shared a reference and asked to “add study time and units in studieberry theme ui.” The shared classroom form now shows outlined Study time and Unit fields side by side. Changing the unit keeps the duration, and both units save through the existing minute-based setting. Mobile browser coverage verifies that 1.5 hours converts to 90 minutes, that the saved duration survives a reload, and that generation errors preserve the form. Lint, the Vercel build, all 59 automated tests, and all 18 browser tests passed with local PostgreSQL.
 
+The user shared a screenshot of the Unit menu and asked “fic this dropdown ui”. The menu now uses the app’s colors, shows a checkmark for the selected unit, and expands below the field without covering the form buttons. The browser tests cover dismissal, keyboard selection, and conversion between units. The update builds on `d083761`.
+
 ## Demo
 
 1. Open the catalog, create a Python classroom, set a 15-minute budget, and generate a plan. [Study plan in Chromium](demo/python-study-plan.png)
