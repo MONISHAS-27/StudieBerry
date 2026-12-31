@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Braces,
-  Check, ChevronDown, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
+  Check, ChevronRight, CircleCheck, Clock3, CodeXml, ExternalLink, GraduationCap, LayoutDashboard,
   LibraryBig, ListChecks, Lock, NotebookPen, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Sparkles, Target, Terminal, Trash2, Trophy, UserRound, X,
 } from 'lucide-react';
 import { api, type Classroom, type Dashboard, type Detail, type DiaryToday, type LessonReference, type QuizResult, type StudyPlan, type Subject } from './api';
@@ -17,6 +17,7 @@ import { invalidateStudyReads } from './read-cache';
 import TopicFlowchart from './topic-flowchart';
 import LessonHighlights from './lesson-highlights';
 import LoadingIndicator from './loading-indicator';
+import { StudyUnitSelect, type StudyTimeUnit } from './study-unit-select';
 import { preloadStudyRead, useData, useStudyRead, type DataRead } from './use-data';
 import './style.css';
 
@@ -189,7 +190,6 @@ function TimesheetRoute() {
 }
 
 type ClassroomSettings = Pick<Classroom, 'goal' | 'dailyMinutes'>;
-type StudyTimeUnit = 'minutes' | 'hours';
 const minutesPerHour = 60;
 const hoursPerDay = 24;
 const maxDailyStudyMinutes = hoursPerDay * minutesPerHour;
@@ -255,15 +255,7 @@ function ClassroomForm({ subject, settings, initialTitle, generateCatalog, save,
           min={hours ? 0 : 1} max={hours ? hoursPerDay : maxDailyStudyMinutes} step={hours ? 'any' : 1} required
           value={studyTime} onChange={(event) => { setStudyTime(event.target.value); setError(''); }} disabled={busy} />
       </div>
-      <div className="study-duration-control">
-        <label htmlFor={`${formId}-study-unit`}>Unit</label>
-        <select id={`${formId}-study-unit`} value={studyUnit} disabled={busy}
-          onChange={(event) => changeStudyUnit(event.target.value as StudyTimeUnit)}>
-          <option value="minutes">Minutes</option>
-          <option value="hours">Hours</option>
-        </select>
-        <ChevronDown size={16} aria-hidden="true" />
-      </div>
+      <StudyUnitSelect value={studyUnit} disabled={busy} onChange={changeStudyUnit} />
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     {(!subject || generateCatalog) && busy && <p role="status">Building the topic roadmap…</p>}
