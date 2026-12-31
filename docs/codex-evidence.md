@@ -23,6 +23,10 @@ The intermediate stage names below describe the work performed. Confirm the orga
 
 The API planner used `gpt-4.1-mini` in the live verification attempt below. The Codex development interface did not expose a verifiable model and reasoning-effort record for the earlier work. Add those settings from the original sessions where they are visible.
 
+## Loading indicator
+
+The user asked, “when studieberry loads it shows Loading word remove that just show any theme based loader its enough remove wording”, then requested “can u add round loader”. A circular spinner in StudieBerry’s colors replaces visible loading text across the app. Loading descriptions remain available to screen readers, and the ring stays still when reduced motion is enabled. The mobile Chromium dashboard test holds the startup requests to verify the round shape, motion settings, visually hidden description, and retry after a stalled request. The change builds on `57c1f02`.
+
 ## Dashboard performance update
 
 The user asked “why studieberry project is very slow analyze it”, then requested “Give complete fix plan” and approved implementation with “ok implement”. The benchmark compared the working changes with commit `61c9bbd`. It used production builds, fresh Chromium contexts at 390 × 844, a SQLite fixture with five built-in and five generated classrooms, and a 250 ms delay on each API GET. AI generation was disabled. Each build ran ten times with the order alternating.

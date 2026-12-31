@@ -2,6 +2,7 @@ import { Pencil } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from './account';
 import { api, type Lesson } from './api';
+import LoadingIndicator from './loading-indicator';
 import { TourDialog, type TourStep } from './tour-dialog';
 import { setTourPreference, tourPreference } from './tour-state';
 import { useData } from './use-data';
@@ -221,7 +222,7 @@ function AnnotatedLesson({ lesson, path }: { lesson: ReadableLesson; path?: stri
         beginSelection();
       }}>
       {tourIndex === highlightSteps.length - 1 && !saved.data && (
-        loadError || <p className="highlight-instruction" role="status">Loading highlights…</p>
+        loadError || <LoadingIndicator className="highlight-instruction" label="Loading highlights…" />
       )}
     </TourDialog>}
   </>;

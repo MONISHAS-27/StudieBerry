@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, type DiaryFormat } from './api';
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
+import LoadingIndicator from './loading-indicator';
 import { registerRecallNotifications, supportsRecallNotifications } from './tracking-push';
 import type { TourRouteState } from './tour-state';
 import { useData, type DataRead } from './use-data';
@@ -340,7 +341,7 @@ export function JournalTimesheet() {
     <Link to={`/journal${valid ? `?day=${day}` : ''}`} className="text-link"><ArrowLeft size={16} aria-hidden="true" /> Study Journal</Link>
     <div className="page-heading"><h1>BerryTrack</h1><p>{valid ? indiaDate.format(date) : 'Choose a date from the journal.'}</p></div>
     {history.error && <p className="error" role="alert">{history.error} <button className="text-link" onClick={history.retry}>Retry</button></p>}
-    {valid && !history.data && !history.error && <p role="status">Loading BerryTrack…</p>}
+    {valid && !history.data && !history.error && <LoadingIndicator label="Loading BerryTrack…" />}
     {history.data && <TrackedTimeline data={history.data} />}
     {notes && notes.length > 0 && <RecallNotebook key={day} notes={notes} />}
   </div>;

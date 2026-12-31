@@ -618,6 +618,12 @@ input[type="radio"] { accent-color: var(--accent); }
 .notice, .error, .success, .result { border-radius: 9px; padding: 10px 13px; }
 .notice { margin: 10px 0; background: var(--accent-soft); }
 .notice button { margin-top: 7px; }
+.loading-indicator { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-block: 10px; }
+.loading-spinner { flex: none; width: 28px; height: 28px; border: 3px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .loading-spinner { animation: loading-spin 800ms linear infinite; }
+}
+@keyframes loading-spin { to { transform: rotate(1turn); } }
 .error { background: #fbeeea; color: #8a312a; margin-bottom: 7px; }
 .success, .result { display: flex; align-items: center; gap: 8px; background: #f9ece9; color: #733e4c; }
 .success { background: var(--accent-soft); color: var(--accent); }

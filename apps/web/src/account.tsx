@@ -2,6 +2,7 @@ import { BadgeCheck, BookOpen, Check, CircleCheck, Eye, EyeOff, Mail, Pencil, X 
 import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, sessionChannel } from './api';
+import LoadingIndicator from './loading-indicator';
 import { invalidateStudyReads } from './read-cache';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
 import { setTourPreference, tourPreference, type TourRouteState } from './tour-state';
@@ -282,7 +283,7 @@ export function AccountPage() {
     wasEditingName.current = editingName;
   }, [editingName]);
 
-  if (!auth.data) return <div className="account-page">{auth.error ? <button className="button secondary" onClick={auth.retry}>Retry connection</button> : <p role="status">Loading account…</p>}</div>;
+  if (!auth.data) return <div className="account-page">{auth.error ? <button className="button secondary" onClick={auth.retry}>Retry connection</button> : <LoadingIndicator label="Loading account…" />}</div>;
   if (!auth.data.account) return <Navigate to="/signin" replace />;
   const { account, mailConfigured } = auth.data;
   const displayName = nameDraft?.trim();
@@ -454,10 +455,10 @@ function ReminderSettings({ id, active, mailConfigured, email }: { id: string; a
     }
   }
 
-  if (!reminder.data) return <>
-    <p role={reminder.error ? 'alert' : 'status'}>{reminder.error ?? 'Loading reminder…'}</p>
-    {reminder.error && <button className="text-link" onClick={reminder.retry}>Retry reminder</button>}
-  </>;
+  if (!reminder.data) return reminder.error ? <>
+    <p role="alert">{reminder.error}</p>
+    <button className="text-link" onClick={reminder.retry}>Retry reminder</button>
+  </> : <LoadingIndicator label="Loading reminder…" />;
   return <>
     {reminder.data.time ? <p className="reminder-email">Daily at {reminder.data.time} India time · {email}</p> :
       canSchedule && <p className="reminder-email">Send your study plan to {email}.</p>}

@@ -16,6 +16,7 @@ import type { TrackingStatus } from './journal-tracking';
 import { invalidateStudyReads } from './read-cache';
 import TopicFlowchart from './topic-flowchart';
 import LessonHighlights from './lesson-highlights';
+import LoadingIndicator from './loading-indicator';
 import { preloadStudyRead, useData, useStudyRead, type DataRead } from './use-data';
 import './style.css';
 
@@ -33,8 +34,8 @@ function CourseIcon({ id }: { id: string }) {
   return <span className={`course-icon icon-${id}`}><Icon size={21} aria-hidden="true" /></span>;
 }
 
-function Notice({ error, retry, loading = 'Loading…' }: { error?: string; retry?: () => void; loading?: string }) {
-  if (!error) return <p className="notice" role="status">{loading}</p>;
+function Notice({ error, retry, loading }: { error?: string; retry?: () => void; loading?: string }) {
+  if (!error) return <LoadingIndicator label={loading} />;
   return <div className="notice" role="alert"><p>{error}</p>{retry && <button className="button secondary" onClick={retry}>Try again</button>}</div>;
 }
 
@@ -156,7 +157,7 @@ function DashboardPage({ dashboard, journal }: { dashboard: DataRead<Dashboard>;
             {!showArchived && <Link className="button secondary" to="/courses"><Plus size={16} /> Start a classroom</Link>}
           </div>}
       </section>
-      {attemptedClassrooms.length > 0 && <Suspense fallback={<p className="notice" role="status">Loading quiz results…</p>}>
+      {attemptedClassrooms.length > 0 && <Suspense fallback={<LoadingIndicator label="Loading quiz results…" />}>
         <QuizResults classrooms={attemptedClassrooms} quizPassMark={data.quizPassMark} />
       </Suspense>}
     </div>

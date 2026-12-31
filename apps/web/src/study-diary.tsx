@@ -6,6 +6,7 @@ import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary, type 
 import { indiaDay } from './india-date';
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
 import { JournalTracker, type TrackingStatus } from './journal-tracking';
+import LoadingIndicator from './loading-indicator';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
 import { setTourPreference, tourPreference } from './tour-state';
 import { useStudyRead, type DataRead } from './use-data';
@@ -276,7 +277,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
         {standalone && <section className="panel diary-index" aria-labelledby="diary-index-heading">
           <h3 id="diary-index-heading">Entries</h3>
           {savedEntries.error ? <p className="error" role="alert">Entries could not load. <button className="text-link" onClick={savedEntries.retry}>Retry</button></p>
-            : !savedEntries.data ? <p role="status">Loading entries…</p>
+            : !savedEntries.data ? <LoadingIndicator label="Loading entries…" />
             : !savedEntries.data.length ? <p>No entries this month.</p>
             : <ul>{savedEntries.data.map((item) => <li key={item.id}>
               <button className="diary-index-entry" type="button" disabled={busy} onClick={() => select(item.day, item.id)}
@@ -299,7 +300,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
           </button>}
         </div>
         {dayData.error && <p className="error" role="alert">Notes could not load. <button className="text-link" onClick={dayData.retry}>Retry</button></p>}
-        {!dayData.data && !dayData.error && <p className="notice" role="status">Loading notes…</p>}
+        {!dayData.data && !dayData.error && <LoadingIndicator label="Loading notes…" />}
         {showEditor && <form className="diary-form" onSubmit={save}>
           <label htmlFor="diary-title">Entry title <span>(optional)</span></label>
           <input id="diary-title" type="text" value={title} maxLength={80} dir="auto" disabled={busy}
