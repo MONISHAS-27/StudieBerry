@@ -376,12 +376,13 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
   background: var(--paper);
 }
 .diary-standalone .diary-notes { padding: clamp(14px, 2.1vw, 23px); box-shadow: 0 5px 0 -2px var(--peach), 0 10px 0 -5px #f4cfbe, var(--shadow); }
-.diary-date-heading { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px; }
-.diary-date-heading > div { flex: 1 1 140px; min-width: 0; }
+.diary-date-heading { justify-content: flex-start; align-items: center; gap: 8px; }
+.diary-date-heading > div { min-width: 0; }
 .diary-date-heading h3 { font-size: 16px; }
 .diary-standalone .diary-date-heading h3 { font-size: clamp(17px, 2vw, 25px); }
 .diary-date-heading .heading-icon { width: 33px; height: 33px; }
-.diary-new-entry { min-height: 36px; margin-inline-start: auto; padding: 5px 9px; }
+.diary-date-details { flex-wrap: wrap; color: var(--muted); }
+.diary-saved-time + span::before { content: '·'; margin-inline-end: 6px; }
 .diary-reader { min-width: 0; }
 .diary-page-spread { position: relative; padding-inline: 15px; }
 .diary-page-window {
@@ -391,6 +392,7 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
   background: #fffaf0;
   box-shadow: 0 3px 0 -1px #f4e7d4, 0 4px 0 -1px #dcc7af, 0 6px 0 -2px #efe1cc, 0 11px 15px -9px #68493169;
 }
+.diary-page-window:focus-visible { outline-offset: -3px; }
 .diary-page-paper {
   position: relative;
   min-height: calc(6 * var(--ruling));
@@ -459,6 +461,8 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
   }
 }
 .diary-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.diary-entry-actions > button { min-height: 36px; text-align: start; }
+.diary-entry-actions > button > svg { flex-shrink: 0; }
 .diary-reminder-time { color: var(--muted); }
 .diary-reader .error { margin-top: 7px; }
 .diary-index h3 { margin-bottom: 10px; }
@@ -735,7 +739,35 @@ input[type="radio"] { accent-color: var(--accent); }
   .stat-icon svg { width: 16px; height: 16px; }
   .classroom-grid, .catalog,
   .diary-layout, .diary-standalone .diary-layout { grid-template-columns: minmax(0, 1fr); }
-  .diary-standalone .journal-editor .ql-editor { min-height: calc(7 * var(--ruling)); }
+  .diary-notes { --notebook-sheet-height: calc(30 * var(--ruling)); }
+  .diary-notes .diary-page-window { max-height: calc(12 * var(--ruling) + 2px); overflow-x: hidden; overflow-y: auto; }
+  .diary-notes .diary-page-paper { min-height: var(--notebook-sheet-height); }
+  .diary-entry-actions { flex-wrap: nowrap; gap: 8px; }
+  .diary-entry-actions > button { gap: 4px; font-size: clamp(11.5px, 3.33vw, 14px); line-height: 1.25; }
+  .diary-entry-actions > button:not([aria-haspopup]) { white-space: nowrap; }
+  .diary-entry-actions > button > svg { width: 12px; height: 12px; }
+  .diary-notes .journal-editor .ql-editor {
+    position: relative;
+    height: min(calc(10 * var(--ruling)), 48svh);
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  /* Extend the ruled paper without inserting blank paragraphs into the note. */
+  .diary-notes .journal-editor .ql-editor::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    width: 1px;
+    height: var(--notebook-sheet-height);
+    pointer-events: none;
+  }
+  .diary-notes .journal-editor .ql-editor ol { padding: 0; }
+  .diary-notes .journal-editor .ql-editor li { padding: 0; padding-inline-start: 1.15em; }
+  .diary-notes .journal-editor .ql-editor li > .ql-ui::before { width: .93em; margin: 0; margin-inline: -1.15em .22em; text-align: end; }
+  .diary-notes .journal-entry-body :is(ul, ol) { padding-inline-start: 1.15em; }
   .classroom-card { flex-wrap: wrap; }
 }
 

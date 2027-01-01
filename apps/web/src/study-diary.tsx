@@ -15,6 +15,7 @@ const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'nume
 const dayLabel = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeZone: 'UTC' });
 const entryDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const indiaTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const savedTime = new Intl.DateTimeFormat('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const arrowDays: Record<string, number | undefined> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
@@ -83,6 +84,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   // The API returns each day's entries in save order, including notes saved before the redesign.
   const pageIndex = Math.max(0, entries.findIndex(({ id }) => id === view.entryId));
   const entry = entries[pageIndex];
+  const savedAt = view.composing !== 'new' && entry?.createdAt ? Date.parse(entry.createdAt) : NaN;
   const reminderLabel = entry?.reminderSent ? 'Set another reminder' : entry?.reminderTime ? 'Edit reminder' : 'Set reminder';
   const editingEntry = view.composing === 'edit' ? entry : undefined;
   const editingId = editingEntry?.id;
@@ -292,12 +294,12 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
       <section className="diary-notes" aria-labelledby="diary-day-heading" aria-busy={busy}>
         <div className="section-heading diary-date-heading">
           <span className="heading-icon"><CalendarDays size={19} aria-hidden="true" /></span>
-          <div><h3 id="diary-day-heading">{dayLabel.format(calendarDate(selectedDay))}</h3>
-            {dayData.data && <p>{noteCount(entries.length)}</p>}
+          <div><h3 id="diary-day-heading"><time dateTime={selectedDay}>{dayLabel.format(calendarDate(selectedDay))}</time></h3>
+            {dayData.data && <p className="diary-date-details">
+              {Number.isFinite(savedAt) && <time className="diary-saved-time" dateTime={entry?.createdAt}>Saved {savedTime.format(savedAt)} IST</time>}
+              <span>{noteCount(entries.length)}</span>
+            </p>}
           </div>
-          {entry && !showEditor && <button className="button secondary diary-new-entry" type="button" disabled={busy} onClick={() => compose('new')}>
-            <Plus size={16} aria-hidden="true" /> New entry
-          </button>}
         </div>
         {dayData.error && <p className="error" role="alert">Notes could not load. <button className="text-link" onClick={dayData.retry}>Retry</button></p>}
         {!dayData.data && !dayData.error && <LoadingIndicator label="Loading notes…" />}
@@ -331,8 +333,8 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
               ref={previousPage} disabled={busy} onClick={() => turnPage(-1)}>
               <ChevronLeft size={15} aria-hidden="true" />
             </button>}
-            <div className="diary-page-window">
-              <article className="diary-page-paper" key={entry.id} data-turn={view.turn} aria-label="Saved note" ref={notebookPaper} tabIndex={-1}>
+            <div className="diary-page-window" key={entry.id} role="region" aria-label="Notebook paper" tabIndex={0}>
+              <article className="diary-page-paper" data-turn={view.turn} aria-label="Saved note" ref={notebookPaper} tabIndex={-1}>
                 {entry.title && <h4 dir="auto">{entry.title}</h4>}
                 {entry.format ? <FormattedEntry format={entry.format} /> : <p className="diary-page-text" dir="auto">{entry.note}</p>}
               </article>
@@ -344,6 +346,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
           </div>
           <p className="diary-page-number" role="status">Page {pageIndex + 1} of {entries.length}</p>
           <div className="diary-entry-actions">
+            <button className="text-link" type="button" disabled={busy} onClick={() => compose('new')}><Plus size={14} aria-hidden="true" /> Add note</button>
             <button className="text-link" type="button" onClick={() => compose('edit')} disabled={busy}><Pencil size={14} aria-hidden="true" /> Edit note</button>
             {reminderDateAllowed && <button className="text-link" type="button" aria-haspopup="dialog"
               aria-controls={reminderId === entry.id ? reminderDialogId : undefined} disabled={busy}
@@ -358,7 +361,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
                 setReminder({ id: entry.id, time: readReminderTime((!entry.reminderSent && entry.reminderTime) || defaultTime) });
                 setReminderError('');
                 setMessage('');
-              }}><Bell size={14} /> {reminderLabel}</button>}
+              }}><Bell size={14} aria-hidden="true" /> {reminderLabel}</button>}
           </div>
           {reminderDateAllowed && showReminderTip && <div className="tour-inline-tip">
             <p>Use Set reminder to get this note by email at a time you choose.</p>

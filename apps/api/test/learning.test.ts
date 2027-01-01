@@ -204,6 +204,7 @@ describe('study diary', () => {
     const first = await server.post(day).set('Cookie', cookie)
       .send({ note: 'Finished the first Java lesson.\nதமிழில் குறிப்புகள்.' }).expect(201);
     const id = first.body[0].id;
+    expect(first.body[0].createdAt).toBe(clock().toISOString());
     const second = await server.post(day).set('Cookie', cookie).send({ note: 'Practised printing numbers.' }).expect(201);
     expect(second.body.map(({ note }: { note: string }) => note)).toEqual([
       'Finished the first Java lesson.\nதமிழில் குறிப்புகள்.', 'Practised printing numbers.',
@@ -216,7 +217,8 @@ describe('study diary', () => {
     await server.put(`${day}/${id}`).send({ note: 'Another browser cannot change this.' }).expect(404);
     await server.put(`/api/diary/2026-12-09/${id}`).set('Cookie', cookie).send({ note: 'Wrong date.' }).expect(404);
     const edit = await server.put(`${day}/${id}`).set('Cookie', cookie).send({ note: 'Finished chapter one in Java.' }).expect(200);
-    expect(edit.body[0]).toEqual({ id, note: 'Finished chapter one in Java.', reminderTime: null, reminderSent: false });
+    expect(edit.body[0]).toEqual({ id, note: 'Finished chapter one in Java.', createdAt: first.body[0].createdAt,
+      reminderTime: null, reminderSent: false });
     await app!.close();
     app = undefined;
 
@@ -251,7 +253,8 @@ describe('study diary', () => {
     await server.put(`${day}/${id}`).set('Cookie', cookie)
       .send({ note: 'Link', format: [{ insert: 'Link\n', attributes: { link: 'https://example.test' } }] }).expect(400);
     const plain = await server.put(`${day}/${id}`).set('Cookie', cookie).send({ note: 'Plain revision' }).expect(200);
-    expect(plain.body[0]).toEqual({ id, title: 'Arrays', note: 'Plain revision', reminderTime: null, reminderSent: false });
+    expect(plain.body[0]).toEqual({ id, title: 'Arrays', note: 'Plain revision', createdAt: created.body[0].createdAt,
+      reminderTime: null, reminderSent: false });
   });
 
   it('validates calendar dates and rejects empty and oversized notes', async () => {

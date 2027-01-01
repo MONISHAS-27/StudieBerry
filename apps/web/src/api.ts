@@ -77,6 +77,7 @@ export interface DiaryEntry {
   title?: string;
   note: string;
   format?: DiaryFormat;
+  createdAt?: string;
   reminderTime: string | null;
   reminderSent: boolean;
 }
