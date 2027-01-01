@@ -565,9 +565,10 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(current).toHaveAttribute('data-level', '1');
   await expect(savedNote).toHaveText(first);
-  const savedTime = diary.locator('time.diary-saved-time');
-  await expect(savedTime).toHaveText(/^Saved \d{1,2}:\d{2}\s[ap]m IST$/i);
-  await expect(savedTime).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T.*Z$/);
+  const timeLabel = diary.locator('.diary-date-heading p');
+  const timeOnly = /^\d{1,2}:\d{2}\s[ap]m$/i;
+  await expect(timeLabel).toHaveText(timeOnly);
+  await expect(timeLabel.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T.*Z$/);
   const paper = diary.getByRole('region', { name: 'Notebook paper' });
   await paper.press('End');
   await expect.poll(() => paper.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
@@ -576,6 +577,7 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   const entryActions = diary.locator('.diary-entry-actions');
   await expect(entryActions.getByRole('button')).toHaveText(['Add note', 'Edit note', 'Set reminder']);
   await page.setViewportSize({ width: 320, height: 844 });
+  expect((await paper.boundingBox())!.width).toBeGreaterThanOrEqual(272);
   const actionPositions = await entryActions.getByRole('button').evaluateAll((buttons) =>
     buttons.map((button) => button.getBoundingClientRect().top));
   expect(new Set(actionPositions).size).toBe(1);
@@ -586,6 +588,8 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(current).toHaveAccessibleName(/2 notes$/);
   await expect(current).toHaveAttribute('data-level', '2');
+  await expect(timeLabel).toHaveText(timeOnly);
+  await expect(diary.locator('.diary-date-heading')).not.toContainText('2 notes');
   await expect(diary.getByText('Page 2 of 2', { exact: true })).toBeVisible();
   await expect(savedNote).toHaveText('I also reviewed variables.');
   await expect(nextPage).toHaveCount(0);
@@ -601,6 +605,33 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   await nextPage.press('Enter');
   await expect(savedNote).toHaveText('I also reviewed variables.');
   await expect(previousPage).toBeFocused();
+
+  const touch = await page.context().newCDPSession(page);
+  async function swipe(x: number, y: number) {
+    await paper.scrollIntoViewIfNeeded();
+    const bounds = (await paper.boundingBox())!;
+    const centre = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [centre] });
+    for (const fraction of [0.25, 0.5, 0.75, 1]) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove',
+        touchPoints: [{ x: centre.x + x * fraction, y: centre.y + y * fraction }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  try {
+    await swipe(-100, 0);
+    await expect(savedNote).toHaveText('I also reviewed variables.');
+    await swipe(0, -130);
+    await expect.poll(() => paper.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect(savedNote).toHaveText('I also reviewed variables.');
+    await swipe(100, 0);
+    await expect(savedNote).toHaveText(first);
+    expect(await paper.evaluate((element) => element.scrollTop)).toBe(0);
+    await swipe(-100, 0);
+    await expect(savedNote).toHaveText('I also reviewed variables.');
+  } finally {
+    await touch.detach();
+  }
 
   await current.focus();
   await current.press('ArrowLeft');

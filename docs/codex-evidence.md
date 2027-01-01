@@ -31,6 +31,8 @@ The user asked, “when studieberry loads it shows Loading word remove that just
 
 The user asked to show the date and time, move New entry near the reminder action, tighten the list indentation, and add 30 scrollable lines and numbered lists. The header reads the existing entry creation timestamp in India time. The mobile reader and editor keep the ruled paper and handwriting, with a 30-line minimum and vertical scrolling for the whole note. The user confirmed “Add note, Edit note, Set reminder in this order”. Browser coverage checks the action order and alignment, keyboard scrolling, page changes, and formatting after a reload. The change builds on `3ac6a10`.
 
+After reviewing a wider notebook mockup, the user asked to “implement these swipe and wide changes”. The mobile layout reduces the margins around the notebook. Horizontal touch swipes reuse the existing page-turn action and animation, and vertical gestures scroll the note. The user also asked to “Remove the saved ist words just show time” and “2 notes also not need”. The header displays the formatted time on its own. Chromium browser coverage checks the time label, both swipe directions, the last-page boundary, vertical scrolling, and paper width at 320 pixels. The change builds on `648e860`.
+
 ## Dashboard performance update
 
 The user asked “why studieberry project is very slow analyze it”, then requested “Give complete fix plan” and approved implementation with “ok implement”. The benchmark compared the working changes with commit `61c9bbd`. It used production builds, fresh Chromium contexts at 390 × 844, a SQLite fixture with five built-in and five generated classrooms, and a 250 ms delay on each API GET. AI generation was disabled. Each build ran ten times with the order alternating.
