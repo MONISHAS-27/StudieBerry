@@ -1,5 +1,5 @@
 import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plus, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from './account';
 import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary, type DiaryToday } from './api';
@@ -60,6 +60,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   const focusEditor = useRef(false);
   const notebookPaper = useRef<HTMLElement>(null);
   const focusPaper = useRef(false);
+  const swipeStart = useRef<{ id: number; x: number; y: number }>(undefined);
   const previousPage = useRef<HTMLButtonElement>(null);
   const nextPage = useRef<HTMLButtonElement>(null);
   const focusEdge = useRef<'previous' | 'next'>(undefined);
@@ -173,6 +174,23 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
     if (nextIndex === entries.length - 1 && document.activeElement === nextPage.current) focusEdge.current = 'previous';
     setView({ entryId: nextEntry.id, turn: offset === 1 ? 'forward' : 'backward' });
     resetFeedback();
+  }
+
+  function startPageSwipe(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'touch') return;
+    swipeStart.current = event.isPrimary && !busy ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined;
+  }
+
+  function finishPageSwipe(event: PointerEvent<HTMLDivElement>) {
+    const start = swipeStart.current;
+    if (start?.id !== event.pointerId) return;
+    swipeStart.current = undefined;
+    const x = event.clientX - start.x;
+    const y = event.clientY - start.y;
+    if (Math.abs(x) < 48 || Math.abs(x) <= Math.abs(y) * 1.5) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
+    turnPage(x < 0 ? 1 : -1);
   }
 
   function compose(composing: 'new' | 'edit') {
@@ -295,10 +313,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
         <div className="section-heading diary-date-heading">
           <span className="heading-icon"><CalendarDays size={19} aria-hidden="true" /></span>
           <div><h3 id="diary-day-heading"><time dateTime={selectedDay}>{dayLabel.format(calendarDate(selectedDay))}</time></h3>
-            {dayData.data && <p className="diary-date-details">
-              {Number.isFinite(savedAt) && <time className="diary-saved-time" dateTime={entry?.createdAt}>Saved {savedTime.format(savedAt)} IST</time>}
-              <span>{noteCount(entries.length)}</span>
-            </p>}
+            {Number.isFinite(savedAt) && <p><time dateTime={entry?.createdAt}>{savedTime.format(savedAt)}</time></p>}
           </div>
         </div>
         {dayData.error && <p className="error" role="alert">Notes could not load. <button className="text-link" onClick={dayData.retry}>Retry</button></p>}
@@ -333,7 +348,9 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
               ref={previousPage} disabled={busy} onClick={() => turnPage(-1)}>
               <ChevronLeft size={15} aria-hidden="true" />
             </button>}
-            <div className="diary-page-window" key={entry.id} role="region" aria-label="Notebook paper" tabIndex={0}>
+            <div className="diary-page-window" key={entry.id} role="region" aria-label="Notebook paper" tabIndex={0}
+              onPointerDown={startPageSwipe} onPointerUp={finishPageSwipe}
+              onPointerCancel={() => { swipeStart.current = undefined; }}>
               <article className="diary-page-paper" data-turn={view.turn} aria-label="Saved note" ref={notebookPaper} tabIndex={-1}>
                 {entry.title && <h4 dir="auto">{entry.title}</h4>}
                 {entry.format ? <FormattedEntry format={entry.format} /> : <p className="diary-page-text" dir="auto">{entry.note}</p>}
