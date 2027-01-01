@@ -21,7 +21,7 @@ export default function QuillEditor({ content, onChange, editorRef, label, disab
     const container = wrapper.appendChild(document.createElement('div'));
     const quill = new Quill(container, {
       theme: 'snow', formats, placeholder,
-      modules: { toolbar: [['bold', 'italic', { list: 'bullet' }]] },
+      modules: { toolbar: [['bold', 'italic', { list: 'bullet' }, { list: 'ordered' }]] },
     });
     instance.current = quill;
     editorRef.current = quill.root;
@@ -31,7 +31,8 @@ export default function QuillEditor({ content, onChange, editorRef, label, disab
     wrapper.querySelector('.ql-toolbar')?.setAttribute('aria-label', 'Entry formatting');
     wrapper.querySelector('.ql-bold')?.setAttribute('aria-label', 'Bold');
     wrapper.querySelector('.ql-italic')?.setAttribute('aria-label', 'Italic');
-    wrapper.querySelector('.ql-list')?.setAttribute('aria-label', 'Bullet list');
+    wrapper.querySelector('.ql-list[value="bullet"]')?.setAttribute('aria-label', 'Bullet list');
+    wrapper.querySelector('.ql-list[value="ordered"]')?.setAttribute('aria-label', 'Numbered list');
 
     const change = () => {
       const ops: DiaryFormat = [];

@@ -702,13 +702,14 @@ export class Learning {
 
   async diaryDay(sessionId: string, day: string) {
     return (await this.db.all(`
-      SELECT entry.id, entry.title, entry.note, entry.format, reminder.reminder_time, reminder.sent_at FROM diary_entries AS entry
+      SELECT entry.id, entry.title, entry.note, entry.format, entry.created_at, reminder.reminder_time, reminder.sent_at
+      FROM diary_entries AS entry
       LEFT JOIN diary_reminders AS reminder ON reminder.note_id = entry.id
       WHERE entry.session_id = ? AND entry.day = ? ORDER BY entry.created_at, entry.${this.db.insertionOrder}
-    `, sessionId, day)).map(({ id, title, note, format, reminder_time, sent_at }) => ({
+    `, sessionId, day)).map(({ id, title, note, format, created_at, reminder_time, sent_at }) => ({
       id: String(id), ...(typeof title === 'string' ? { title } : {}),
       ...(typeof format === 'string' ? { format: JSON.parse(format) } : {}),
-      note: String(note), reminderTime: typeof reminder_time === 'string' ? reminder_time : null,
+      note: String(note), createdAt: String(created_at), reminderTime: typeof reminder_time === 'string' ? reminder_time : null,
       reminderSent: sent_at !== null,
     }));
   }

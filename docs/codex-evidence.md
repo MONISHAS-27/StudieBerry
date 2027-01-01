@@ -27,6 +27,10 @@ The API planner used `gpt-4.1-mini` in the live verification attempt below. The 
 
 The user asked, “when studieberry loads it shows Loading word remove that just show any theme based loader its enough remove wording”, then requested “can u add round loader”. A circular spinner in StudieBerry’s colors replaces visible loading text across the app. Loading descriptions remain available to screen readers, and the ring stays still when reduced motion is enabled. The mobile Chromium dashboard test holds the startup requests to verify the round shape, motion settings, visually hidden description, and retry after a stalled request. The change builds on `57c1f02`.
 
+## Mobile journal layout
+
+The user asked to show the date and time, move New entry near the reminder action, tighten the list indentation, and add 30 scrollable lines and numbered lists. The header reads the existing entry creation timestamp in India time. The mobile reader and editor keep the ruled paper and handwriting, with a 30-line minimum and vertical scrolling for the whole note. The user confirmed “Add note, Edit note, Set reminder in this order”. Browser coverage checks the action order and alignment, keyboard scrolling, page changes, and formatting after a reload. The change builds on `3ac6a10`.
+
 ## Dashboard performance update
 
 The user asked “why studieberry project is very slow analyze it”, then requested “Give complete fix plan” and approved implementation with “ok implement”. The benchmark compared the working changes with commit `61c9bbd`. It used production builds, fresh Chromium contexts at 390 × 844, a SQLite fixture with five built-in and five generated classrooms, and a 250 ms delay on each API GET. AI generation was disabled. Each build ran ten times with the order alternating.

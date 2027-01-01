@@ -296,7 +296,7 @@ it('emails only the scheduled diary note at a later India time and persists deli
   await owner.put(secondReminder).send({ time: null }).expect(200);
   const note = 'Review Java loops.\nTry a nested loop.';
   const edited = await owner.put(`${path}/${first.id}`).send({ note }).expect(200);
-  expect(edited.body).toEqual([{ id: first.id, note, reminderTime: '09:00', reminderSent: false }, second]);
+  expect(edited.body).toEqual([{ ...first, note, reminderTime: '09:00' }, second]);
   await app.get(Reminders).sendDue();
   expect(messages).toHaveLength(0);
 

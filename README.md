@@ -57,7 +57,7 @@ Use **Delete draft** to discard a generated preview. Use **Delete course** on an
 
 ## Keep a Study Journal
 
-Open **Study Journal** from the sidebar or write a quick entry on the dashboard. Choose a date to open its notebook at the earliest saved entry. Use the arrows at the edges of the notebook to turn pages or select an entry directly from the monthly **Entries** list. Select **New entry** to add another page to a date that already has notes. The editor supports an optional title, bold, italic, and bullet lists. Use the month arrows to find earlier dates and **Today** to return to the current date in India time. The journal uses the same account and database as classroom progress.
+Open **Study Journal** from the sidebar or write a quick entry on the dashboard. Choose a date to open its notebook at the earliest saved entry. The header shows when the displayed entry was saved in India time. Use the arrows to turn pages, or select an entry from the monthly **Entries** list. Select **Add note** below the note to add another page. The editor supports an optional title, bold, italic, bullet lists, and numbered lists. On mobile, scroll the ruled paper vertically to read or edit the full note. Use the month arrows to find earlier dates and **Today** to return to the current date in India time.
 
 For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 
@@ -65,7 +65,7 @@ For a saved note dated today or later, choose **Set reminder** next to **Edit**,
 
 Choose **Start tracking** in Study Journal, enter a recall interval in minutes, and optionally name the activity. At the end of the round, open Recall and add a note if you wish. **Save & continue** starts another round with the same interval. **Finish session** records the time without starting another round.
 
-Double-click a date or select it and choose **BerryTrack** to see your tracked sessions in India time. An activity crossing midnight appears on both dates. Saved recall notes appear in a notebook below the timeline on the date the round started. Use the arrows to turn one page per note. In the recall dialog you can use the same bold, italic, and bullet controls as the Study Journal. Tracked time stops at the recall deadline until you start another round.
+Double-click a date or select it and choose **BerryTrack** to see your tracked sessions in India time. An activity crossing midnight appears on both dates. Saved recall notes appear in a notebook below the timeline on the date the round started. Use the arrows to turn one page per note. In the recall dialog you can use the same formatting controls as the Study Journal. Tracked time stops at the recall deadline until you start another round.
 
 An unanswered recall gets up to two follow-ups, five minutes apart. Saving and continuing or finishing the session stops further alerts for that round. On the deployed app, allow notifications when starting a round to receive the alerts while away from the journal. The existing QStash configuration schedules those alerts on supported browsers.
 
