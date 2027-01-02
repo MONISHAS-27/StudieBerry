@@ -15,7 +15,7 @@ const resetCooldown = 60_000;
 const deriveKey = promisify(scrypt);
 
 type Credentials = { email: string; password: string };
-type AccountRow = { id: string; email: string; display_name: string | null; session_id: string; verified_at: number | string | null };
+type AccountRow = { id: string; email: string; display_name: string | null; session_id: string; verified_at: number | string | null; journal_pin_set?: boolean };
 
 function digest(value: string) {
   return createHash('sha256').update(value).digest('hex');
@@ -25,9 +25,9 @@ function token() {
   return randomBytes(32).toString('base64url');
 }
 
-async function hashPassword(password: string) {
+async function hashSecret(secret: string) {
   const salt = randomBytes(16).toString('hex');
-  const key = await deriveKey(password, salt, 64) as Buffer;
+  const key = await deriveKey(secret, salt, 64) as Buffer;
   return `${salt}:${key.toString('hex')}`;
 }
 
@@ -40,7 +40,8 @@ export class Accounts {
   async current(rawToken?: string) {
     if (!rawToken || !tokenPattern.test(rawToken)) return;
     return await this.db.get(`
-      SELECT accounts.id, accounts.email, accounts.display_name, accounts.session_id, accounts.verified_at
+      SELECT accounts.id, accounts.email, accounts.display_name, accounts.session_id, accounts.verified_at,
+        accounts.journal_pin_hash IS NOT NULL AS journal_pin_set
       FROM auth_sessions JOIN accounts ON accounts.id = auth_sessions.account_id
       WHERE auth_sessions.token_hash = ? AND auth_sessions.expires_at > ?
     `, digest(rawToken), this.clock().getTime()) as AccountRow | undefined;
@@ -56,6 +57,7 @@ export class Accounts {
     return {
       account: account ? {
         id: account.id, email: account.email, displayName: account.display_name, emailVerified: account.verified_at !== null,
+        ...(account.journal_pin_set ? { journalPinSet: true } : {}),
       } : null,
       mailConfigured: Boolean(this.mailer),
     };
@@ -64,6 +66,40 @@ export class Accounts {
   async updateDisplayName(account: AccountRow, displayName: string) {
     await this.db.run('UPDATE accounts SET display_name = ? WHERE id = ?', displayName, account.id);
     return this.status({ ...account, display_name: displayName });
+  }
+
+  private async journalPinHash(accountId: string) {
+    const row = await this.db.get<{ journal_pin_hash: string | null }>('SELECT journal_pin_hash FROM accounts WHERE id = ?', accountId);
+    if (!row) throw new UnauthorizedException('Sign in to continue.');
+    return row.journal_pin_hash;
+  }
+
+  private async checkJournalPin(accountId: string, pin: string | undefined, hash: string) {
+    if (!pin) throw new BadRequestException('Enter your journal PIN.');
+    const key = `journal-pin:${accountId}`;
+    await this.limit(key, 6);
+    const [salt, expected] = hash.split(':');
+    const candidate = await deriveKey(pin, salt, 64) as Buffer;
+    if (!timingSafeEqual(candidate, Buffer.from(expected, 'hex'))) throw new BadRequestException('The journal PIN is incorrect.');
+    await this.db.run('DELETE FROM auth_limits WHERE key = ?', digest(key));
+  }
+
+  async updateJournalPin(account: AccountRow, pin: string, currentPin?: string) {
+    const previous = await this.journalPinHash(account.id);
+    if (previous) await this.checkJournalPin(account.id, currentPin, previous);
+    const next = await hashSecret(pin);
+    const { changes } = previous
+      ? await this.db.run('UPDATE accounts SET journal_pin_hash = ? WHERE id = ? AND journal_pin_hash = ?', next, account.id, previous)
+      : await this.db.run('UPDATE accounts SET journal_pin_hash = ? WHERE id = ? AND journal_pin_hash IS NULL', next, account.id);
+    if (!changes) throw new ConflictException('Your journal PIN changed. Reload and try again.');
+    return this.status({ ...account, journal_pin_set: true });
+  }
+
+  async changeDiaryLock(account: AccountRow, day: string, id: string, { locked, pin }: { locked: boolean; pin?: string }) {
+    const hash = await this.journalPinHash(account.id);
+    if (!hash) throw new ConflictException('Set a journal PIN before locking notes.');
+    if (!locked) await this.checkJournalPin(account.id, pin, hash);
+    return this.learning.setDiaryLock(account.session_id, day, id, locked, hash);
   }
 
   private async session(account: AccountRow, passwordHash: string, tx: DatabaseSession) {
@@ -93,7 +129,7 @@ export class Accounts {
 
   async signUp({ email, password, displayName }: Credentials & { displayName?: string }, address: string, guest?: string) {
     await this.limit(`signup:${address}`, 8);
-    const passwordHash = await hashPassword(password);
+    const passwordHash = await hashSecret(password);
     return this.db.transaction(async (tx) => {
       const account = {
         id: randomUUID(), email, display_name: displayName ?? null, session_id: await this.learning.session(guest, tx), verified_at: null,
@@ -118,7 +154,8 @@ export class Accounts {
     }
     if (!matches) throw new UnauthorizedException('The email or password is incorrect.');
     // Re-read the profile in case it changed while scrypt was running.
-    const current = await this.db.get('SELECT id, email, display_name, session_id, verified_at FROM accounts WHERE id = ?', account.id) as AccountRow;
+    const current = await this.db.get(`SELECT id, email, display_name, session_id, verified_at,
+      journal_pin_hash IS NOT NULL AS journal_pin_set FROM accounts WHERE id = ?`, account.id) as AccountRow;
     const session = await this.db.transaction((tx) => this.session(current, account.password_hash, tx));
     await this.signOut(previousToken);
     return session;
@@ -173,7 +210,7 @@ export class Accounts {
     const invalidLink = () => new BadRequestException('This reset link is invalid, expired, or has already been used. Request a new link.');
     if (!await this.db.get('SELECT 1 FROM password_resets WHERE token_hash = ? AND expires_at > ?', hash, this.clock().getTime())) throw invalidLink();
 
-    const passwordHash = await hashPassword(password);
+    const passwordHash = await hashSecret(password);
     await this.db.transaction(async (tx) => {
       const reset = await tx.get<{ account_id: string }>(
         'DELETE FROM password_resets WHERE token_hash = ? AND expires_at > ? RETURNING account_id', hash, this.clock().getTime());

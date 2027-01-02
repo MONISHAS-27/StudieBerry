@@ -82,8 +82,9 @@ export class Reminders {
 
   async setDiary(sessionId: string, day: string, noteId: string, time: string | null, emailVerified: boolean) {
     await this.db.transaction(async (tx) => {
-      const entry = await tx.get('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?', noteId, sessionId, day);
+      const entry = await tx.get('SELECT locked FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?', noteId, sessionId, day);
       if (!entry) throw new NotFoundException('Diary note not found.');
+      if (Number(entry.locked)) throw new ConflictException('Unlock this note before changing its reminder.');
       const now = this.clock();
       const today = indiaDay(now);
       const stamp = now.getTime();
@@ -188,7 +189,8 @@ export class Reminders {
       RETURNING reminder_time
     `;
     const entry = `
-      SELECT diary_entries.note, accounts.email FROM diary_entries
+      SELECT CASE WHEN diary_entries.locked = 1 THEN 'Open Study Journal and enter your PIN to read this note.'
+        ELSE diary_entries.note END AS note, accounts.email FROM diary_entries
       JOIN accounts ON accounts.session_id = diary_entries.session_id
       WHERE diary_entries.id = ? AND accounts.verified_at IS NOT NULL
     `;

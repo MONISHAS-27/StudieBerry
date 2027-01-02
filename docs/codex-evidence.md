@@ -475,6 +475,22 @@ The user then asked to “show all them in single row” and “remove the squar
 
 Type checks, the production build, 52 local tests with PostgreSQL, and all 15 Chromium scenarios passed. The browser suite checks first-run and replay behavior, mobile placement, setup without starting a timer, saving a highlight after the guide, and dismissing the reminder tip. [Browser scenarios](../tests/learner.spec.ts)
 
+## Study Journal layout and note locks
+
+The user asked for same-height Calendar and Notes panels on the Dashboard, date-filtered Entries beside the calendar on the separate journal page, and a full-width notebook with 30 ruled lines. Longer notes scroll within the notebook. Narrow screens stack the calendar, entries, and notebook. The existing journal theme and page-turn controls carry through. Based on `966ba25`. [Journal layout](../apps/web/src/study-diary.tsx) · [Notebook styles](../apps/web/src/style.css)
+
+The user asked to lock individual notes with a reusable four-digit PIN and change it from the profile. The API stores a salted PIN hash and limits failed attempts across the account. Locked notes hide their contents in journal responses and reminder emails. Unlocking makes the note readable until it is locked again. Migration 7 adds the account PIN and note lock fields while retaining access to existing notes. [PIN handling](../apps/api/src/accounts.ts) · [Migration](../apps/api/src/persistence.ts) · [API checks](../apps/api/test/accounts.test.ts) · [Browser scenario](../tests/learner.spec.ts)
+
+Type checks, the Vercel build, all 60 API tests with local PostgreSQL, and all 18 Chromium scenarios on both SQLite and PostgreSQL passed. A Chromium screenshot check also verified Dashboard scrolling and journal width at a 320px viewport.
+
+The user noticed the Dashboard's action row was below the scroll area and asked to write and edit on the Study Journal page. The Dashboard now keeps the actions beneath its scrolling paper. **Add note** opens the editor for the selected date, **Edit note** opens the displayed entry, and **Set reminder** opens the dialog on the Dashboard. Type checks, the Vercel build, 60 API tests, and 18 Chromium scenarios passed with local PostgreSQL. [Dashboard journal actions](../apps/web/src/study-diary.tsx) · [Browser scenarios](../tests/learner.spec.ts)
+
+The user asked to move the page count to the top and show more of each note. The count now appears beside the date, and the taller Dashboard notebook keeps the calendar aligned on desktop and the note actions below the scrolling paper. Desktop and 320px mobile screenshots, type checks, the production build, 60 API tests, and 18 Chromium scenarios with local PostgreSQL passed. [Notebook styles](../apps/web/src/style.css) · [Browser scenarios](../tests/learner.spec.ts)
+
+The user asked for a bend at the bottom of the note paper. The Study Journal now has a curled bottom-right corner that stays visible while the paper scrolls. Desktop and mid-scroll mobile screenshots verified the effect. Type checks, the production build, 60 API tests, and 18 Chromium scenarios passed with local PostgreSQL. [Notebook styles](../apps/web/src/style.css)
+
+The user asked for more space between the notebook's left margin line and the edge. The Study Journal gives the line a wider inset and aligns both saved notes and the editor with it. Chromium verified the alignment on desktop and mobile. Type checks, the production build, 60 API tests, and 18 Chromium scenarios passed with local PostgreSQL. [Notebook styles](../apps/web/src/style.css)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

@@ -554,7 +554,11 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   const originalMonth = await month.textContent();
   const first = 'Today I completed the first chapter in Java.\nNext, I will practise loops.';
   const notebookEditor = diary.getByRole('textbox', { name: 'Add a note' });
+  await expect(notebookEditor).toHaveCount(0);
+  await diary.getByRole('button', { name: 'Add note' }).click();
+  await expect(page).toHaveURL(/\/journal\?day=\d{4}-\d{2}-\d{2}$/);
   await expect(notebookEditor).toBeVisible();
+  await expect(notebookEditor).toBeFocused();
   const editorSheet = await notebookEditor.evaluate((element) => ({
     lines: element.scrollHeight / parseFloat(getComputedStyle(element).lineHeight),
     scrollable: element.scrollHeight > element.clientHeight,
@@ -563,12 +567,15 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   expect(editorSheet.scrollable).toBe(true);
   await notebookEditor.fill(first);
   await diary.getByRole('button', { name: 'Save entry' }).click();
+  await expect(savedNote).toHaveText(first);
+  await page.goto('/');
   await expect(current).toHaveAttribute('data-level', '1');
   await expect(savedNote).toHaveText(first);
   const timeLabel = diary.locator('.diary-date-heading p');
   const timeOnly = /^\d{1,2}:\d{2}\s[ap]m$/i;
   await expect(timeLabel).toHaveText(timeOnly);
   await expect(timeLabel.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T.*Z$/);
+  await expect(diary.locator('.diary-date-heading').getByRole('status')).toHaveText('Page 1 of 1');
   const paper = diary.getByRole('region', { name: 'Notebook paper' });
   await paper.press('End');
   await expect.poll(() => paper.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
@@ -584,8 +591,12 @@ test('pages through saved notebook notes and keeps editing and reminders availab
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.setViewportSize({ width: 390, height: 844 });
   await entryActions.getByRole('button', { name: 'Add note' }).click();
+  await expect(page).toHaveURL(/\/journal\?day=/);
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('I also reviewed variables.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
+  await expect(savedNote).toHaveText('I also reviewed variables.');
+  await page.goto('/');
+  await nextPage.click();
   await expect(current).toHaveAccessibleName(/2 notes$/);
   await expect(current).toHaveAttribute('data-level', '2');
   await expect(timeLabel).toHaveText(timeOnly);
@@ -635,18 +646,23 @@ test('pages through saved notebook notes and keeps editing and reminders availab
 
   await current.focus();
   await current.press('ArrowLeft');
+  const yesterday = await diary.locator('#diary-day-heading time').getAttribute('datetime');
+  await diary.getByRole('button', { name: 'Add note' }).click();
+  await expect(page).toHaveURL(new RegExp(`/journal\\?day=${yesterday}$`));
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('Reviewed Java yesterday.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
-  await expect(diary.getByText('Reviewed Java yesterday.')).toBeVisible();
+  await expect(savedNote).toHaveText('Reviewed Java yesterday.');
   await expect(diary.getByRole('button', { name: 'Set reminder' })).toHaveCount(0);
-  await diary.getByRole('button', { name: 'Today', exact: true }).click();
-
-  await current.focus();
+  await page.goto('/');
   await current.press('ArrowRight');
   await expect(selected).toBeFocused();
   await expect(savedNote).toHaveCount(0);
+  await diary.getByRole('button', { name: 'Add note' }).click();
   await diary.getByRole('textbox', { name: 'Add a note' }).fill('Review the Java chapter tomorrow.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
+  await expect(savedNote).toHaveText('Review the Java chapter tomorrow.');
+  await page.goto('/');
+  await current.press('ArrowRight');
   const journalDate = await diary.locator('#diary-day-heading').innerText();
   const reminderButton = diary.getByRole('button', { name: 'Set reminder' });
   const reminderDialog = page.getByRole('dialog', { name: 'Set reminder' });
@@ -661,17 +677,21 @@ test('pages through saved notebook notes and keeps editing and reminders availab
 
   await diary.getByRole('button', { name: 'Today', exact: true }).click();
   await expect(savedNote).toHaveText(first);
+  await nextPage.click();
   await diary.getByRole('button', { name: 'Edit note' }).click();
-  await expect(diary.getByRole('textbox', { name: 'Edit note' })).toHaveText(first.replace('\n', ''));
-  await diary.getByRole('textbox', { name: 'Edit note' }).fill('Finished the Java chapter and ran the example.');
+  await expect(page).toHaveURL(/\/journal\?day=/);
+  const edit = diary.getByRole('textbox', { name: 'Edit note' });
+  await expect(edit).toBeFocused();
+  await expect(edit).toHaveText('I also reviewed variables.');
+  await edit.fill('I reviewed variables and ran the example.');
   await diary.getByRole('button', { name: 'Save entry' }).click();
   await expect(diary.getByText('Note updated.')).toBeVisible();
 
   await page.reload();
   await expect(current).toHaveAttribute('data-level', '2');
-  await expect(savedNote).toHaveText('Finished the Java chapter and ran the example.');
+  await expect(savedNote).toHaveText(first);
   await nextPage.click();
-  await expect(savedNote).toHaveText('I also reviewed variables.');
+  await expect(savedNote).toHaveText('I reviewed variables and ran the example.');
   await diary.getByRole('button', { name: 'Previous month' }).click();
   await expect(month).not.toHaveText(originalMonth ?? '');
   await diary.getByRole('button', { name: 'Next month' }).click();
@@ -876,11 +896,15 @@ test('prompts twice for an unanswered recall and keeps the draft', async ({ page
   expect(activeRequests).toBe(3);
 });
 
-test('opens the journal from the sidebar and saves formatted entries', async ({ page }) => {
+test('lays out the journal, filters dates, and protects formatted entries with a profile PIN', async ({ page }) => {
   await createLearner(page, 'journal@example.com');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Small bites, Big shine' })).toBeVisible();
+  const calendar = page.locator('.diary-calendar');
+  const notebook = page.locator('.diary-notes');
+  await expect(notebook.getByRole('button', { name: 'Add note' })).toBeVisible();
+  expect((await calendar.boundingBox())!.height).toBeCloseTo((await notebook.boundingBox())!.height, 0);
   const navigation = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(navigation.getByRole('link').last()).toHaveAttribute('href', '/account');
   await navigation.getByRole('link', { name: 'Study Journal' }).click();
@@ -888,6 +912,14 @@ test('opens the journal from the sidebar and saves formatted entries', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Study Journal' })).toBeVisible();
   await expect(navigation.getByRole('link', { name: 'Study Journal' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.diary-day[aria-current="date"]')).toContainText('Today');
+  const index = page.getByRole('region', { name: 'Entries' });
+  const calendarBox = (await calendar.boundingBox())!;
+  const indexBox = (await index.boundingBox())!;
+  const notebookBox = (await notebook.boundingBox())!;
+  expect(indexBox.y).toBeCloseTo(calendarBox.y, 0);
+  expect(indexBox.x).toBeGreaterThan(calendarBox.x + calendarBox.width);
+  expect(notebookBox.y).toBeGreaterThan(indexBox.y + indexBox.height);
+  expect(notebookBox.width).toBeCloseTo(indexBox.x + indexBox.width - calendarBox.x, 0);
 
   await page.getByLabel('Entry title').fill('Revision notes');
   const editor = page.getByRole('textbox', { name: 'Add a note' });
@@ -915,11 +947,30 @@ test('opens the journal from the sidebar and saves formatted entries', async ({ 
   await page.getByRole('button', { name: 'Save entry' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Note saved.' })).toBeVisible();
   await page.getByRole('button', { name: 'Add note' }).click();
-  await page.getByRole('textbox', { name: 'Add a note' }).fill('Second note for the same day');
+  const secondNote = ['Second note for the same day', ...Array.from({ length: 34 }, (_, i) => `Practice line ${i + 1}`)].join('\n');
+  await page.getByRole('textbox', { name: 'Add a note' }).fill(secondNote);
   await page.getByRole('button', { name: 'Save entry' }).click();
   await expect(page.getByText('Page 2 of 2', { exact: true })).toBeVisible();
-  await page.reload();
-  const index = page.getByRole('region', { name: 'Entries' });
+  await page.goto('/');
+  await notebook.getByRole('button', { name: 'Next page' }).click();
+  const dashboardPaper = notebook.getByRole('region', { name: 'Notebook paper' });
+  const actionRow = notebook.locator('.diary-entry-actions');
+  await expect(actionRow.getByRole('button')).toHaveText(['Add note', 'Edit note', 'Set reminder']);
+  const pageNumber = notebook.locator('.diary-date-heading').getByRole('status');
+  await expect(pageNumber).toHaveText('Page 2 of 2');
+  const pageNumberBox = (await pageNumber.boundingBox())!;
+  const paperBox = (await dashboardPaper.boundingBox())!;
+  const actionBox = (await actionRow.boundingBox())!;
+  const panelBox = (await notebook.boundingBox())!;
+  expect(pageNumberBox.y + pageNumberBox.height).toBeLessThan(paperBox.y);
+  expect(paperBox.height).toBeGreaterThanOrEqual(320);
+  expect(panelBox.height).toBeCloseTo((await calendar.boundingBox())!.height, 0);
+  expect(actionBox.y + actionBox.height).toBeLessThan(panelBox.y + panelBox.height);
+  await expect(dashboardPaper).toHaveCSS('overflow-y', 'auto');
+  await dashboardPaper.press('End');
+  await expect.poll(() => dashboardPaper.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect((await actionRow.boundingBox())!.y - (await notebook.boundingBox())!.y).toBeCloseTo(actionBox.y - panelBox.y, 0);
+  await navigation.getByRole('link', { name: 'Study Journal' }).click();
   await index.getByRole('button', { name: /Second note/ }).click();
   await expect(page.getByText('Page 2 of 2', { exact: true })).toBeVisible();
   await index.getByRole('button', { name: /Revision notes/ }).click();
@@ -934,6 +985,60 @@ test('opens the journal from the sidebar and saves formatted entries', async ({ 
   await expect(reopened.locator('em')).toHaveText('Review tomorrow');
   await expect(reopened.locator('[data-list="bullet"]')).toContainText('Try an example');
   await expect(reopened.locator('[data-list="ordered"]')).toHaveText(['Identify the inputs', 'Check the result']);
+  await page.getByRole('button', { name: 'Cancel edit' }).click();
+
+  const revision = index.getByRole('listitem').filter({ hasText: 'Revision notes' });
+  await revision.getByRole('button', { name: 'Lock note', exact: true }).click();
+  const setup = page.getByRole('dialog', { name: 'Set journal PIN' });
+  await setup.getByLabel('New PIN', { exact: true }).fill('0426');
+  await setup.getByLabel('Confirm PIN', { exact: true }).fill('0426');
+  await setup.getByRole('button', { name: 'Save PIN' }).click();
+  await expect(index.getByRole('button', { name: /Locked note/ })).toBeVisible();
+  await expect(savedNote).not.toContainText('Key idea');
+  await page.reload();
+  await expect(index.getByText('Revision notes')).toHaveCount(0);
+  await index.getByRole('button', { name: /Locked note/ }).click();
+  const unlock = page.getByRole('dialog', { name: 'Unlock note' });
+  await unlock.getByLabel('Journal PIN', { exact: true }).fill('0000');
+  await unlock.getByRole('button', { name: 'Unlock note' }).click();
+  await expect(unlock.getByRole('alert')).toHaveText('The journal PIN is incorrect.');
+  await unlock.getByLabel('Journal PIN', { exact: true }).fill('0426');
+  await unlock.getByRole('button', { name: 'Unlock note' }).click();
+  await expect(savedNote.locator('strong').first()).toHaveText('Key idea');
+
+  const today = await notebook.locator('h3 time').getAttribute('datetime');
+  const previousDate = new Date(`${today}T00:00:00Z`);
+  previousDate.setUTCDate(previousDate.getUTCDate() - 1);
+  const previousDay = previousDate.toISOString().slice(0, 10);
+  const earlierNote = Array.from({ length: 34 }, (_, i) => `Revision line ${i + 1}`).join('\n');
+  const earlier = await page.request.post(`/api/diary/${previousDay}`, { data: { title: 'Earlier date', note: earlierNote } });
+  expect(earlier.status()).toBe(201);
+  await page.locator('.diary-day[aria-current="date"]').press('ArrowLeft');
+  await expect(index.getByRole('button', { name: /Earlier date/ })).toBeVisible();
+  await expect(index.getByText('Revision notes')).toHaveCount(0);
+  const paper = page.getByRole('region', { name: 'Notebook paper' });
+  await expect(paper).toHaveCSS('overflow-y', 'auto');
+  const paperSize = await paper.evaluate((element) => ({
+    height: element.clientHeight,
+    ruling: Number.parseFloat(getComputedStyle(element).getPropertyValue('--ruling')),
+    total: element.scrollHeight,
+  }));
+  expect(paperSize.height).toBe(30 * paperSize.ruling);
+  expect(paperSize.total).toBeGreaterThan(paperSize.height);
+  await paper.press('End');
+  await expect.poll(() => paper.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await calendar.getByRole('button', { name: 'Today', exact: true }).click();
+  await expect(index.getByRole('button', { name: /Revision notes/ })).toBeVisible();
+  await expect(index.getByText('Earlier date')).toHaveCount(0);
+
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Change journal PIN' }).click();
+  const change = page.getByRole('dialog', { name: 'Change journal PIN' });
+  await change.getByLabel('Current PIN', { exact: true }).fill('0426');
+  await change.getByLabel('New PIN', { exact: true }).fill('9120');
+  await change.getByLabel('Confirm PIN', { exact: true }).fill('9120');
+  await change.getByRole('button', { name: 'Save PIN' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Journal PIN saved.' })).toBeVisible();
 });
 
 test('requires sign-in for the dashboard and preserves guest notes on sign-up', async ({ page }) => {

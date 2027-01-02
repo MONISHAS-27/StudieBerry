@@ -18,6 +18,9 @@ export function openSqliteFile(path: string) {
     if (!columns.some(({ name }) => name === 'display_name')) {
       db.exec('ALTER TABLE accounts ADD COLUMN display_name TEXT');
     }
+    if (!columns.some(({ name }) => name === 'journal_pin_hash')) {
+      db.exec('ALTER TABLE accounts ADD COLUMN journal_pin_hash TEXT');
+    }
     const classroomColumns = db.prepare('PRAGMA table_info(classrooms)').all();
     if (!classroomColumns.some(({ name }) => name === 'draft')) {
       db.exec('ALTER TABLE classrooms ADD COLUMN draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1))');
@@ -54,6 +57,9 @@ export function openSqliteFile(path: string) {
     }
     if (!diaryColumns.some(({ name }) => name === 'format')) {
       db.exec('ALTER TABLE diary_entries ADD COLUMN format TEXT');
+    }
+    if (!diaryColumns.some(({ name }) => name === 'locked')) {
+      db.exec('ALTER TABLE diary_entries ADD COLUMN locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1))');
     }
     const trackingColumns = db.prepare('PRAGMA table_info(journal_tracking_rounds)').all();
     if (!trackingColumns.some(({ name }) => name === 'recall_format')) {

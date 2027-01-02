@@ -5,11 +5,11 @@ import { openPostgres, type Database } from './persistence';
 // Here order matters: insert parent rows first and load saved plans after completion triggers.
 const importColumns = {
   sessions: ['id', 'last_plan_at'],
-  accounts: ['id', 'email', 'display_name', 'password_hash', 'session_id', 'verified_at', 'verification_hash', 'verification_expires_at'],
+  accounts: ['id', 'email', 'display_name', 'password_hash', 'session_id', 'verified_at', 'verification_hash', 'verification_expires_at', 'journal_pin_hash'],
   auth_sessions: ['token_hash', 'account_id', 'expires_at'],
   password_resets: ['account_id', 'token_hash', 'expires_at'],
   auth_limits: ['key', 'attempts', 'expires_at'],
-  diary_entries: ['id', 'session_id', 'day', 'title', 'note', 'format', 'created_at'],
+  diary_entries: ['id', 'session_id', 'day', 'title', 'note', 'format', 'created_at', 'locked'],
   diary_reminders: ['note_id', 'reminder_time', 'attempts', 'lease_until', 'retry_at', 'sent_at'],
   journal_tracking_rounds: ['id', 'session_id', 'day', 'activity', 'interval_minutes', 'started_at', 'due_at', 'finished_at', 'recall_note', 'recall_format'],
   classrooms: ['id', 'session_id', 'subject_id', 'goal', 'daily_minutes', 'created_at', 'draft'],
@@ -26,9 +26,9 @@ const importColumns = {
 
 const originalTables = ['sessions', 'classrooms', 'completions', 'quiz_attempts', 'study_plans'] as const;
 const legacyOptionalColumns: Record<string, readonly string[]> = {
-  accounts: ['display_name'],
+  accounts: ['display_name', 'journal_pin_hash'],
   classrooms: ['draft'],
-  diary_entries: ['title', 'format'],
+  diary_entries: ['title', 'format', 'locked'],
   journal_tracking_rounds: ['recall_format'],
 };
 const batchSize = 250;

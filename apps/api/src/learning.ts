@@ -692,25 +692,30 @@ export class Learning {
 
   async diaryEntries(sessionId: string, month: string) {
     return (await this.db.all(`
-      SELECT id, day, title, substr(note, 1, 120) AS preview FROM diary_entries
+      SELECT id, day, title, locked, substr(note, 1, 120) AS preview FROM diary_entries
       WHERE session_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC, created_at DESC, ${this.db.insertionOrder} DESC
-    `, sessionId, `${month}-01`, `${month}-31`)).map(({ id, day, title, preview }) => ({
+    `, sessionId, `${month}-01`, `${month}-31`)).map(({ id, day, title, locked, preview }) => ({
       id: String(id), day: String(day),
-      title: typeof title === 'string' ? title : String(preview).trim().replace(/\s+/g, ' ').slice(0, 80),
+      ...(Number(locked) ? { title: 'Locked note', locked: true } : {
+        title: typeof title === 'string' ? title : String(preview).trim().replace(/\s+/g, ' ').slice(0, 80),
+      }),
     }));
   }
 
   async diaryDay(sessionId: string, day: string) {
     return (await this.db.all(`
-      SELECT entry.id, entry.title, entry.note, entry.format, entry.created_at, reminder.reminder_time, reminder.sent_at
+      SELECT entry.id, entry.title, entry.note, entry.format, entry.created_at, entry.locked, reminder.reminder_time, reminder.sent_at
       FROM diary_entries AS entry
       LEFT JOIN diary_reminders AS reminder ON reminder.note_id = entry.id
       WHERE entry.session_id = ? AND entry.day = ? ORDER BY entry.created_at, entry.${this.db.insertionOrder}
-    `, sessionId, day)).map(({ id, title, note, format, created_at, reminder_time, sent_at }) => ({
-      id: String(id), ...(typeof title === 'string' ? { title } : {}),
-      ...(typeof format === 'string' ? { format: JSON.parse(format) } : {}),
-      note: String(note), createdAt: String(created_at), reminderTime: typeof reminder_time === 'string' ? reminder_time : null,
-      reminderSent: sent_at !== null,
+    `, sessionId, day)).map(({ id, title, note, format, created_at, locked, reminder_time, sent_at }) => ({
+      id: String(id), createdAt: String(created_at),
+      ...(Number(locked) ? { locked: true as const, note: '', reminderTime: null, reminderSent: false } : {
+        ...(typeof title === 'string' ? { title } : {}),
+        ...(typeof format === 'string' ? { format: JSON.parse(format) } : {}),
+        note: String(note), reminderTime: typeof reminder_time === 'string' ? reminder_time : null,
+        reminderSent: sent_at !== null,
+      }),
     }));
   }
 
@@ -722,9 +727,26 @@ export class Learning {
   async updateDiaryNote(sessionId: string, day: string, id: string, { note, title, format }: { note: string; title?: string; format?: object[] }) {
     const { changes } = await this.db.run(`
       UPDATE diary_entries SET note = ?, format = ?, title = CASE WHEN CAST(? AS TEXT) IS NULL THEN title ELSE NULLIF(?, '') END
-      WHERE id = ? AND session_id = ? AND day = ?
+      WHERE id = ? AND session_id = ? AND day = ? AND locked = 0
     `, note, format ? JSON.stringify(format) : null, title ?? null, title ?? null, id, sessionId, day);
-    if (!changes) throw new NotFoundException('Diary note not found.');
+    if (!changes) {
+      const entry = await this.db.get('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?', id, sessionId, day);
+      if (!entry) throw new NotFoundException('Diary note not found.');
+      throw new ConflictException('Unlock this note before editing it.');
+    }
+    return this.diaryDay(sessionId, day);
+  }
+
+  async setDiaryLock(sessionId: string, day: string, id: string, locked: boolean, pinHash: string) {
+    const { changes } = await this.db.run(`
+      UPDATE diary_entries SET locked = ? WHERE id = ? AND session_id = ? AND day = ?
+        AND EXISTS (SELECT 1 FROM accounts WHERE session_id = ? AND journal_pin_hash = ?)
+    `, Number(locked), id, sessionId, day, sessionId, pinHash);
+    if (!changes) {
+      const entry = await this.db.get('SELECT id FROM diary_entries WHERE id = ? AND session_id = ? AND day = ?', id, sessionId, day);
+      if (!entry) throw new NotFoundException('Diary note not found.');
+      throw new ConflictException('Your journal PIN changed. Reload and try again.');
+    }
     return this.diaryDay(sessionId, day);
   }
 }

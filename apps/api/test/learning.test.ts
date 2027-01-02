@@ -223,7 +223,7 @@ describe('study diary', () => {
     app = undefined;
 
     const previousSchema = new DatabaseSync(path);
-    previousSchema.exec('ALTER TABLE diary_entries DROP COLUMN title; ALTER TABLE diary_entries DROP COLUMN format;');
+    previousSchema.exec('ALTER TABLE diary_entries DROP COLUMN title; ALTER TABLE diary_entries DROP COLUMN format; ALTER TABLE diary_entries DROP COLUMN locked;');
     previousSchema.close();
     const restarted = await start(undefined, path, clock);
     expect((await restarted.get(day).set('Cookie', cookie).expect(200)).body).toEqual(edit.body);

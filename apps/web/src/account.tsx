@@ -1,7 +1,8 @@
 import { BadgeCheck, BookOpen, Check, CircleCheck, Eye, EyeOff, Mail, Pencil, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { api, ApiError, sessionChannel } from './api';
+import { api, ApiError, journalSecurityChannel, sessionChannel } from './api';
+import { JournalPinDialog, type JournalPinMode } from './journal-pin-dialog';
 import LoadingIndicator from './loading-indicator';
 import { invalidateStudyReads } from './read-cache';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
@@ -13,9 +14,10 @@ interface Account {
   email: string;
   displayName: string | null;
   emailVerified: boolean;
+  journalPinSet?: boolean;
 }
 
-interface AuthStatus {
+export interface AuthStatus {
   account: Account | null;
   mailConfigured: boolean;
 }
@@ -36,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let pending = false;
     const channels = typeof BroadcastChannel === 'undefined' ? [] :
       [new BroadcastChannel(emailVerificationChannel), new BroadcastChannel(sessionChannel)];
+    const journal = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(journalSecurityChannel);
 
     async function refresh() {
       if (pending) return;
@@ -46,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (status.account?.id !== account?.id) {
         invalidateStudyReads();
         update(status);
-      } else if (status.account?.emailVerified !== account?.emailVerified) {
+      } else if (status.account?.emailVerified !== account?.emailVerified || status.account?.journalPinSet !== account?.journalPinSet) {
         update(status);
       }
     }
@@ -56,11 +59,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     for (const channel of channels) channel.addEventListener('message', refresh);
+    journal?.addEventListener('message', () => {
+      invalidateStudyReads((path) => path.startsWith('/diary'));
+      void refresh();
+    });
     window.addEventListener('focus', checkWhenVisible);
     document.addEventListener('visibilitychange', checkWhenVisible);
     return () => {
       active = false;
       for (const channel of channels) channel.close();
+      journal?.close();
       window.removeEventListener('focus', checkWhenVisible);
       document.removeEventListener('visibilitychange', checkWhenVisible);
     };
@@ -272,6 +280,8 @@ export function AccountPage() {
   const [error, setError] = useState('');
   const [nameDraft, setNameDraft] = useState<string>();
   const [nameFeedback, setNameFeedback] = useState<{ message: string; error?: boolean }>();
+  const [pinMode, setPinMode] = useState<Extract<JournalPinMode, 'set' | 'change'>>();
+  const [pinUpdated, setPinUpdated] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const editNameButton = useRef<HTMLButtonElement>(null);
   const wasEditingName = useRef(false);
@@ -380,7 +390,20 @@ export function AccountPage() {
           {status && <p className="success" role="status">{status}</p>}
         </>}
       </div>
+      <div className="account-detail">
+        <h2 className="account-detail-label">Journal PIN</h2>
+        <p>Lock journal notes with a four-digit PIN.</p>
+        <button className="button secondary" type="button" disabled={busy} onClick={() => {
+          setPinUpdated(false);
+          setPinMode(account.journalPinSet ? 'change' : 'set');
+        }}>{account.journalPinSet ? 'Change journal PIN' : 'Set journal PIN'}</button>
+        {pinUpdated && <p className="success" role="status">Journal PIN saved.</p>}
+      </div>
     </div>
+    {pinMode && <JournalPinDialog mode={pinMode} onClose={() => setPinMode(undefined)} onSubmit={async (pin, currentPin) => {
+      auth.update(await api<AuthStatus>('/auth/journal-pin', { method: 'PUT', accountId: account.id, body: { pin, currentPin } }));
+      setPinUpdated(true);
+    }} />}
     {error && <p className="error" role="alert">{error}</p>}
     <div className="account-footer"><Link className="text-link" to="/">Back to dashboard</Link>
       <Link className="text-link" to="/" state={{ appTourStep: 0 } satisfies TourRouteState}>Replay app tour</Link>

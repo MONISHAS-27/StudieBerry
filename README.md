@@ -57,9 +57,15 @@ Use **Delete draft** to discard a generated preview. Use **Delete course** on an
 
 ## Keep a Study Journal
 
-Open **Study Journal** from the sidebar or write a quick entry on the dashboard. Choose a date to open its notebook at the earliest saved entry. The header shows when the displayed entry was saved in India time. Use the arrows to turn pages, or select an entry from the monthly **Entries** list. On mobile, swipe left across the notebook for the next note or right for the previous note. Scroll the ruled paper vertically to read or edit the full note. Select **Add note** below the note to add another page. The editor supports an optional title, bold, italic, bullet lists, and numbered lists. Use the month arrows to find earlier dates and **Today** to return to the current date in India time.
+Open **Study Journal** from the sidebar or use the journal on the dashboard. On desktop, the dashboard calendar and notes are the same height. Longer notes scroll above the **Add note**, **Edit note**, and **Set reminder** buttons. **Add note** and **Edit note** open the editor on the Study Journal page for the selected date.
 
-For a saved note dated today or later, choose **Set reminder** next to **Edit**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
+The dedicated journal places **Entries** next to the calendar with a full-width, 30-line notebook below. Choose a date to see that day's entries and open its first note. Use the arrows or select an entry to turn to another page. On mobile, swipe left across the notebook for the next note or right for the previous note. Scroll the ruled paper vertically to read longer notes.
+
+Select **Add note** below the notebook to add another page. The editor supports an optional title, bold, italic, bullet lists, and numbered lists. The header shows when the displayed entry was saved in India time. Use the month arrows to find earlier dates and **Today** to return to the current date in India time.
+
+Select the lock icon next to an entry to lock that note. The first lock asks you to set a four-digit PIN. Select **Unlock note** and enter the same PIN to remove its lock. Open **Account → Journal PIN** to change the PIN using your current one. When a reminder is sent for a locked note, the email directs you to the journal to read it.
+
+For a saved note dated today or later, choose **Set reminder** next to **Edit note**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 
 ### Journal tracking and recall
 
