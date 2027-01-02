@@ -63,7 +63,7 @@ The dedicated journal places **Entries** next to the calendar with a full-width,
 
 Select **Add note** below the notebook to add another page. The editor supports an optional title, bold, italic, bullet lists, and numbered lists. The header shows when the displayed entry was saved in India time. Use the month arrows to find earlier dates and **Today** to return to the current date in India time.
 
-Select the lock icon next to an entry to lock that note. The first lock asks you to set a four-digit PIN. Select **Unlock note** and enter the same PIN to remove its lock. Open **Account → Journal PIN** to change the PIN using your current one. When a reminder is sent for a locked note, the email directs you to the journal to read it.
+Select the open padlock next to an entry to lock it. The first lock asks you to set a four-digit journal PIN. Select **Unlock note** and enter the PIN to view the entry. The lock returns when you leave the note, reload the page, or reopen the app. Saving edits to a locked note asks you to confirm the PIN. The journal shows the latest save time in India time. Open **Account → Journal PIN** to change the PIN. Reminder emails for locked notes direct you to the journal.
 
 For a saved note dated today or later, choose **Set reminder** next to **Edit note**, select an India time, and save. For today, pick a time later than the current time in India. StudieBerry emails the latest saved text of that note once on its diary date. Verify your email in **Account** and keep the backend running with email delivery configured. Use **Edit reminder** to change the time or remove a pending reminder.
 

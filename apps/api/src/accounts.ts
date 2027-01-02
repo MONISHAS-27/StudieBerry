@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, HttpException, HttpStatus, Logg
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import type { Database, DatabaseSession } from './persistence';
 import { promisify } from 'node:util';
-import type { Learning } from './learning';
+import type { DiaryNoteInput, Learning } from './learning';
 import type { Mailer } from './mail';
 
 export const AUTH_COOKIE = 'learnmate_auth';
@@ -95,11 +95,18 @@ export class Accounts {
     return this.status({ ...account, journal_pin_set: true });
   }
 
-  async changeDiaryLock(account: AccountRow, day: string, id: string, { locked, pin }: { locked: boolean; pin?: string }) {
+  async lockDiaryNote(account: AccountRow, day: string, id: string) {
     const hash = await this.journalPinHash(account.id);
     if (!hash) throw new ConflictException('Set a journal PIN before locking notes.');
-    if (!locked) await this.checkJournalPin(account.id, pin, hash);
-    return this.learning.setDiaryLock(account.session_id, day, id, locked, hash);
+    return this.learning.setDiaryLock(account.session_id, day, id, hash);
+  }
+
+  async accessLockedDiaryNote(account: AccountRow, day: string, id: string, pin: string, edit?: DiaryNoteInput) {
+    const hash = await this.journalPinHash(account.id);
+    if (!hash) throw new ConflictException('Set a journal PIN before opening locked notes.');
+    await this.checkJournalPin(account.id, pin, hash);
+    return edit ? this.learning.editLockedDiaryNote(account.session_id, day, id, edit, hash)
+      : this.learning.openLockedDiaryNote(account.session_id, day, id, hash);
   }
 
   private async session(account: AccountRow, passwordHash: string, tx: DatabaseSession) {
