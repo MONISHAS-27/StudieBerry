@@ -106,7 +106,7 @@ async function postgresTransaction<T>(pool: Pool, work: (client: PoolClient) => 
   }
 }
 
-const postgresSchemaVersion = 6;
+const postgresSchemaVersion = 7;
 
 async function initializePostgres(pool: Pool) {
   await postgresTransaction(pool, async (client) => {
@@ -160,6 +160,11 @@ async function initializePostgres(pool: Pool) {
         DROP CONSTRAINT IF EXISTS classrooms_daily_minutes_check,
         ADD CONSTRAINT classrooms_daily_minutes_check CHECK (daily_minutes BETWEEN 1 AND ${maxDailyStudyMinutes})`);
       await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (6)');
+    }
+    if (version < 7) {
+      await client.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS journal_pin_hash TEXT');
+      await client.query('ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1))');
+      await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (7)');
     }
   });
 }

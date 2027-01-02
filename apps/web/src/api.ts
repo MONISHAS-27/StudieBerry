@@ -1,6 +1,7 @@
 import { invalidateStudyReads } from './read-cache';
 
 export const sessionChannel = 'studieberry:session';
+export const journalSecurityChannel = 'studieberry:journal-security';
 
 export interface Subject {
   id: string;
@@ -74,6 +75,7 @@ export interface DiaryDayCount { day: string; count: number }
 export type DiaryFormat = { insert: string; attributes?: { bold?: true; italic?: true; list?: 'bullet' | 'ordered' } }[];
 export interface DiaryEntry {
   id: string;
+  locked?: boolean;
   title?: string;
   note: string;
   format?: DiaryFormat;
@@ -81,7 +83,6 @@ export interface DiaryEntry {
   reminderTime: string | null;
   reminderSent: boolean;
 }
-export interface DiaryEntrySummary { id: string; day: string; title: string }
 export interface DiaryToday { accountId: string; today: string; counts: DiaryDayCount[]; entries: DiaryEntry[] }
 
 export class ApiError extends Error {
@@ -123,6 +124,11 @@ export async function api<T>(path: string, options?: {
       const month = diaryDay.slice(0, 7);
       invalidateStudyReads((readPath) => readPath === '/diary/today' || readPath === `/diary/${diaryDay}`
         || readPath === `/diary?month=${month}` || readPath === `/diary/entries?month=${month}`);
+    }
+    if ((path === '/auth/journal-pin' || (diaryDay && path.endsWith('/lock'))) && typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(journalSecurityChannel);
+      channel.postMessage(null);
+      channel.close();
     }
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>;

@@ -46,6 +46,9 @@ const quizInput = z.object({ answers: z.tuple([choice, choice, choice]) });
 const diaryMonthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const diaryDayInput = z.iso.date();
 const diaryIdInput = z.uuid();
+const journalPin = z.string().regex(/^\d{4}$/);
+const journalPinInput = z.object({ pin: journalPin, currentPin: journalPin.optional() });
+const diaryLockInput = z.object({ locked: z.boolean(), pin: journalPin.optional() });
 const diaryFormatInput = z.array(z.object({
   insert: z.string().min(1).max(4001),
   attributes: z.object({
@@ -300,6 +303,13 @@ class LearningController {
     @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
     return this.learning.updateDiaryNote(await this.session(req, res), validate(diaryDayInput, day), validate(diaryIdInput, id), validate(diaryNoteInput, body));
   }
+
+  @Put('diary/:day/:id/lock')
+  async changeDiaryLock(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account.id);
+    return this.accounts.changeDiaryLock(account, validate(diaryDayInput, day), validate(diaryIdInput, id), validate(diaryLockInput, body));
+  }
 }
 
 @Controller('api')
@@ -315,6 +325,14 @@ class AccountController {
   async updateProfile(@Req() req: Request, @Body() body: unknown) {
     const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     return this.accounts.updateDisplayName(account, validate(profileInput, body).displayName);
+  }
+
+  @Put('auth/journal-pin')
+  async updateJournalPin(@Req() req: Request, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account.id);
+    const { pin, currentPin } = validate(journalPinInput, body);
+    return this.accounts.updateJournalPin(account, pin, currentPin);
   }
 
   @Post('auth/signup')

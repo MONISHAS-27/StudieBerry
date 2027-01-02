@@ -1,11 +1,12 @@
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, NotebookPen, Pencil, Plus, X } from 'lucide-react';
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, Lock, LockOpen, NotebookPen, Pencil, Plus, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from './account';
-import { api, type DiaryDayCount, type DiaryEntry, type DiaryEntrySummary, type DiaryToday } from './api';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth, type AuthStatus } from './account';
+import { api, type DiaryDayCount, type DiaryEntry, type DiaryToday } from './api';
 import { indiaDay } from './india-date';
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
 import { JournalTracker, type TrackingStatus } from './journal-tracking';
+import { JournalPinDialog } from './journal-pin-dialog';
 import LoadingIndicator from './loading-indicator';
 import { readReminderTime, ReminderTimePicker, reminderTimeValue, type ReminderTime } from './reminder-time-picker';
 import { setTourPreference, tourPreference } from './tour-state';
@@ -20,6 +21,7 @@ const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const arrowDays: Record<string, number | undefined> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
 type NotebookView = { entryId?: string; composing?: 'new' | 'edit'; turn?: 'forward' | 'backward' };
+type JournalLocationState = { journalComposer?: NotebookView };
 
 function calendarDate(day: string) {
   return new Date(`${day}T00:00:00Z`);
@@ -32,18 +34,20 @@ function noteCount(count: number) {
 export default function StudyDiary({ today: localToday = indiaDay(), standalone = false, initial, tracking }: {
   today?: string; standalone?: boolean; initial?: DataRead<DiaryToday>; tracking?: DataRead<TrackingStatus>;
 }) {
-  const { data: auth } = useAuth();
+  const { data: auth, update: updateAuth } = useAuth();
   const accountId = auth?.account?.id;
   const scopedToday = initial?.data?.accountId === accountId ? initial?.data : undefined;
   const today = scopedToday?.today ?? localToday;
   const navigate = useNavigate();
-  const [search] = useSearchParams();
+  const location = useLocation();
+  const [search, setSearch] = useSearchParams();
+  const requestedComposer = standalone ? (location.state as JournalLocationState | null)?.journalComposer : undefined;
   const requestedDay = standalone ? search.get('day') ?? '' : '';
   const [selection, setSelectedDay] = useState(() => /^\d{4}-\d{2}-\d{2}$/.test(requestedDay)
     && Number.isFinite(calendarDate(requestedDay).getTime()) ? requestedDay : undefined);
   const selectedDay = selection ?? today;
   const [drafts, setDrafts] = useState<Record<string, { title?: string; content?: JournalContent } | undefined>>({});
-  const [view, setView] = useState<NotebookView>({});
+  const [view, setView] = useState<NotebookView>(() => requestedComposer ?? {});
   const [reminder, setReminder] = useState<{ id: string; time: ReminderTime }>();
   const reminderDialog = useRef<HTMLDialogElement>(null);
   const reminderDialogId = useId();
@@ -51,13 +55,15 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   const [reminderClock, setReminderClock] = useState(Date.now);
   const [reminderError, setReminderError] = useState('');
   const [reminderTipSeen, setReminderTipSeen] = useState(false);
-  const [pending, setPending] = useState<'note' | 'reminder'>();
+  const [pending, setPending] = useState<'note' | 'reminder' | 'lock'>();
+  const [pinAction, setPinAction] = useState<{ mode: 'unlock' | 'set'; id: string }>();
+  const [lockError, setLockError] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const selectedButton = useRef<HTMLButtonElement>(null);
   const focusSelected = useRef(false);
   const editor = useRef<HTMLDivElement>(null);
-  const focusEditor = useRef(false);
+  const focusEditor = useRef(Boolean(requestedComposer?.composing));
   const notebookPaper = useRef<HTMLElement>(null);
   const focusPaper = useRef(false);
   const swipeStart = useRef<{ id: number; x: number; y: number }>(undefined);
@@ -75,7 +81,6 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   const dayFromToday = initial && selectedDay === today;
   const scope = accountId ?? 'guest';
   const monthRead = useStudyRead<DiaryDayCount[]>(monthFromToday ? null : `/diary?month=${month}`, scope, accountId);
-  const savedEntries = useStudyRead<DiaryEntrySummary[]>(standalone ? `/diary/entries?month=${month}` : null, scope, accountId);
   const dayPath = `/diary/${selectedDay}`;
   const dayRead = useStudyRead<DiaryEntry[]>(dayFromToday ? null : dayPath, scope, accountId);
   const monthData = monthFromToday && initial ? { ...initial, data: scopedToday?.counts } : monthRead;
@@ -87,10 +92,10 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   const entry = entries[pageIndex];
   const savedAt = view.composing !== 'new' && entry?.createdAt ? Date.parse(entry.createdAt) : NaN;
   const reminderLabel = entry?.reminderSent ? 'Set another reminder' : entry?.reminderTime ? 'Edit reminder' : 'Set reminder';
-  const editingEntry = view.composing === 'edit' ? entry : undefined;
+  const editingEntry = view.composing === 'edit' && entry?.id === view.entryId && !entry?.locked ? entry : undefined;
   const editingId = editingEntry?.id;
   const draftKey = editingId ?? selectedDay;
-  const showEditor = Boolean(dayData.data && (!entry || view.composing));
+  const showEditor = Boolean(standalone && dayData.data && (!entry || view.composing === 'new' || editingEntry));
   const content = drafts[draftKey]?.content ?? editingEntry ?? { note: '' };
   const noteTooLong = content.note.length > 4000;
   const title = drafts[draftKey]?.title ?? editingEntry?.title ?? '';
@@ -105,6 +110,10 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   const reminderId = reminder?.id;
   const timeToSave = reminder ? reminderTimeValue(reminder.time) : '';
   const timeTooEarly = Boolean(timeToSave && earliestTime && timeToSave < earliestTime);
+
+  useEffect(() => {
+    if (requestedComposer) setSearch(search, { replace: true, state: null });
+  }, [requestedComposer, search, setSearch]);
 
   useEffect(() => {
     if (focusSelected.current) {
@@ -138,6 +147,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
     setReminder(undefined);
     setReminderError('');
     setError('');
+    setLockError('');
     setMessage('');
   }
 
@@ -194,8 +204,13 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   }
 
   function compose(composing: 'new' | 'edit') {
+    const journalComposer = { entryId: entry?.id, composing };
+    if (!standalone) {
+      navigate(`/journal?day=${selectedDay}`, { state: { journalComposer } satisfies JournalLocationState });
+      return;
+    }
     focusEditor.current = true;
-    setView({ entryId: entry?.id, composing });
+    setView(journalComposer);
     resetFeedback();
   }
 
@@ -255,13 +270,54 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
     }
   }
 
+  async function updateNoteLock(id: string, locked: boolean, pin?: string) {
+    updateEntries(await api<DiaryEntry[]>(`${dayPath}/${id}/lock`, {
+      method: 'PUT', accountId, body: { locked, pin },
+    }), false);
+    if (!locked) {
+      focusPaper.current = true;
+      setView({ entryId: id });
+    }
+    setMessage(locked ? 'Note locked.' : 'Note unlocked.');
+  }
+
+  async function requestNoteLock(note: DiaryEntry) {
+    if (busy || showEditor) return;
+    setLockError('');
+    setMessage('');
+    if (note.locked || !auth?.account?.journalPinSet) {
+      setPinAction({ mode: note.locked ? 'unlock' : 'set', id: note.id });
+      return;
+    }
+    setPending('lock');
+    try {
+      await updateNoteLock(note.id, true);
+    } catch (failure) {
+      setLockError((failure as Error).message);
+    } finally {
+      setPending(undefined);
+    }
+  }
+
+  async function submitNotePin(pin: string) {
+    if (!pinAction) return;
+    setPending('lock');
+    try {
+      if (pinAction.mode === 'set' && !auth?.account?.journalPinSet) {
+        updateAuth(await api<AuthStatus>('/auth/journal-pin', { method: 'PUT', accountId, body: { pin } }));
+      }
+      await updateNoteLock(pinAction.id, pinAction.mode === 'set', pinAction.mode === 'unlock' ? pin : undefined);
+    } finally {
+      setPending(undefined);
+    }
+  }
+
   return <section className={`study-diary ${standalone ? 'diary-standalone' : 'panel'}`} id="study-diary" aria-labelledby="study-diary-heading">
     <div className="journal-toolbar">
       <h2 id="study-diary-heading" className={standalone ? 'sr-only' : undefined}>Study Journal</h2>
       {accountId && <JournalTracker accountId={accountId} initial={tracking} />}
     </div>
     <div className="diary-layout">
-      <div className="diary-sidebar">
         <div className="diary-calendar" data-tour-anchor="journal-calendar">
           <div className="diary-month-controls">
             <button className="button secondary" type="button" aria-label="Previous month" onClick={() => changeMonth(-1)} disabled={busy || month === '0000-01'}><ChevronLeft size={18} /></button>
@@ -296,25 +352,36 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
         </div>
         {standalone && <section className="panel diary-index" aria-labelledby="diary-index-heading">
           <h3 id="diary-index-heading">Entries</h3>
-          {savedEntries.error ? <p className="error" role="alert">Entries could not load. <button className="text-link" onClick={savedEntries.retry}>Retry</button></p>
-            : !savedEntries.data ? <LoadingIndicator label="Loading entries…" />
-            : !savedEntries.data.length ? <p>No entries this month.</p>
-            : <ul>{savedEntries.data.map((item) => <li key={item.id}>
-              <button className="diary-index-entry" type="button" disabled={busy} onClick={() => select(item.day, item.id)}
+          <p className="diary-index-date"><time dateTime={selectedDay}>{entryDate.format(calendarDate(selectedDay))}</time></p>
+          {dayData.error ? <p className="error" role="alert">Entries could not load. <button className="text-link" onClick={dayData.retry}>Retry</button></p>
+            : !dayData.data ? <LoadingIndicator label="Loading entries…" />
+            : !entries.length ? <p>No entries on this date.</p>
+            : <ul>{entries.map((item) => <li key={item.id}>
+              <button className="diary-index-entry" type="button" disabled={busy || Boolean(item.locked && showEditor)}
+                onClick={() => item.locked ? void requestNoteLock(item) : select(selectedDay, item.id)}
+                aria-haspopup={item.locked ? 'dialog' : undefined}
                 aria-current={item.id === entry?.id && !showEditor ? 'page' : undefined}>
-                <span className="heading-icon"><NotebookPen size={17} aria-hidden="true" /></span>
-                <span><strong dir="auto">{item.title || 'Untitled entry'}</strong><small>{entryDate.format(calendarDate(item.day))}</small></span>
+                <span className="heading-icon">{item.locked ? <Lock size={17} aria-hidden="true" /> : <NotebookPen size={17} aria-hidden="true" />}</span>
+                <span><strong dir="auto">{item.locked ? 'Locked note' : item.title || item.note.trim().replace(/\s+/g, ' ').slice(0, 80) || 'Untitled note'}</strong>
+                  {item.createdAt && Number.isFinite(Date.parse(item.createdAt)) && <small><time dateTime={item.createdAt}>{savedTime.format(Date.parse(item.createdAt))}</time></small>}
+                </span>
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
+              <button className="button secondary diary-lock-button" type="button" disabled={busy || showEditor}
+                aria-label={item.locked ? 'Unlock note' : 'Lock note'} title={item.locked ? 'Unlock note' : 'Lock note'}
+                aria-haspopup={item.locked || !auth?.account?.journalPinSet ? 'dialog' : undefined} onClick={() => void requestNoteLock(item)}>
+                {item.locked ? <LockOpen size={17} aria-hidden="true" /> : <Lock size={17} aria-hidden="true" />}
+              </button>
             </li>)}</ul>}
+          {lockError && <p className="error" role="alert">{lockError}</p>}
         </section>}
-      </div>
       <section className="diary-notes" aria-labelledby="diary-day-heading" aria-busy={busy}>
         <div className="section-heading diary-date-heading">
           <span className="heading-icon"><CalendarDays size={19} aria-hidden="true" /></span>
           <div><h3 id="diary-day-heading"><time dateTime={selectedDay}>{dayLabel.format(calendarDate(selectedDay))}</time></h3>
             {Number.isFinite(savedAt) && <p><time dateTime={entry?.createdAt}>{savedTime.format(savedAt)}</time></p>}
           </div>
+          {entry && !showEditor && <span className="diary-page-number" role="status">Page {pageIndex + 1} of {entries.length}</span>}
         </div>
         {dayData.error && <p className="error" role="alert">Notes could not load. <button className="text-link" onClick={dayData.retry}>Retry</button></p>}
         {!dayData.data && !dayData.error && <LoadingIndicator label="Loading notes…" />}
@@ -327,7 +394,10 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
             }} />
           <JournalEditor content={content} editorRef={editor} label={editingId ? 'Edit note' : 'Add a note'} disabled={busy}
             onReady={() => {
-              if (focusEditor.current) editor.current?.focus();
+              if (focusEditor.current) {
+                editor.current?.focus({ preventScroll: true });
+                editor.current?.closest('form')?.scrollIntoView({ block: 'start' });
+              }
               focusEditor.current = false;
             }}
             onChange={(value) => setDrafts((current) => ({ ...current, [draftKey]: { ...current[draftKey], content: value } }))} />
@@ -352,8 +422,14 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
               onPointerDown={startPageSwipe} onPointerUp={finishPageSwipe}
               onPointerCancel={() => { swipeStart.current = undefined; }}>
               <article className="diary-page-paper" data-turn={view.turn} aria-label="Saved note" ref={notebookPaper} tabIndex={-1}>
-                {entry.title && <h4 dir="auto">{entry.title}</h4>}
-                {entry.format ? <FormattedEntry format={entry.format} /> : <p className="diary-page-text" dir="auto">{entry.note}</p>}
+                {entry.locked ? <div className="diary-locked-note">
+                  <Lock size={21} aria-hidden="true" /><p>This note is locked.</p>
+                  <button className="button secondary" type="button" aria-haspopup="dialog" disabled={busy}
+                    onClick={() => void requestNoteLock(entry)}>Unlock note</button>
+                </div> : <>
+                  {entry.title && <h4 dir="auto">{entry.title}</h4>}
+                  {entry.format ? <FormattedEntry format={entry.format} /> : <p className="diary-page-text" dir="auto">{entry.note}</p>}
+                </>}
               </article>
             </div>
             {pageIndex < entries.length - 1 && <button type="button" className="diary-page-edge diary-page-next" aria-label="Next page"
@@ -361,11 +437,13 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
               <ChevronRight size={15} aria-hidden="true" />
             </button>}
           </div>
-          <p className="diary-page-number" role="status">Page {pageIndex + 1} of {entries.length}</p>
+        </div>}
+        {dayData.data && !showEditor && <>
+          {!entry && <p>No notes on this date.</p>}
           <div className="diary-entry-actions">
             <button className="text-link" type="button" disabled={busy} onClick={() => compose('new')}><Plus size={14} aria-hidden="true" /> Add note</button>
-            <button className="text-link" type="button" onClick={() => compose('edit')} disabled={busy}><Pencil size={14} aria-hidden="true" /> Edit note</button>
-            {reminderDateAllowed && <button className="text-link" type="button" aria-haspopup="dialog"
+            {entry && !entry.locked && <button className="text-link" type="button" onClick={() => compose('edit')} disabled={busy}><Pencil size={14} aria-hidden="true" /> Edit note</button>}
+            {entry && !entry.locked && reminderDateAllowed && <button className="text-link" type="button" aria-haspopup="dialog"
               aria-controls={reminderId === entry.id ? reminderDialogId : undefined} disabled={busy}
               onClick={() => {
                 if (accountId && showReminderTip) {
@@ -380,7 +458,9 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
                 setMessage('');
               }}><Bell size={14} aria-hidden="true" /> {reminderLabel}</button>}
           </div>
-          {reminderDateAllowed && showReminderTip && <div className="tour-inline-tip">
+        </>}
+        {entry && !showEditor && <>
+          {!entry.locked && reminderDateAllowed && showReminderTip && <div className="tour-inline-tip">
             <p>Use Set reminder to get this note by email at a time you choose.</p>
             <button className="text-link" type="button" onClick={() => {
               setTourPreference(accountId, 'reminder');
@@ -390,7 +470,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
           {reminderDateAllowed && entry.reminderTime && <small className="diary-reminder-time">
             {entry.reminderSent ? 'Email reminder sent' : `Email reminder at ${entry.reminderTime} India time`}
           </small>}
-          {reminderDateAllowed && reminder?.id === entry.id && <dialog className="journal-reminder-dialog" id={reminderDialogId}
+          {!entry.locked && reminderDateAllowed && reminder?.id === entry.id && <dialog className="journal-reminder-dialog" id={reminderDialogId}
             ref={reminderDialog} aria-labelledby={reminderTitleId} onClose={() => setReminder(undefined)}
             onCancel={(event) => { if (busy) event.preventDefault(); }}
             onClick={(event) => { if (!busy && event.target === event.currentTarget) event.currentTarget.close(); }}>
@@ -427,9 +507,10 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
               </form>
             </div>
           </dialog>}
-        </div>}
+        </>}
         <p className="diary-message" role="status">{message}</p>
       </section>
     </div>
+    {pinAction && <JournalPinDialog mode={pinAction.mode} onClose={() => setPinAction(undefined)} onSubmit={submitNotePin} />}
   </section>;
 }

@@ -74,6 +74,8 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     const lastAttemptId = 9_007_199_254_740_993n;
     source.exec(`
       ALTER TABLE diary_entries DROP COLUMN format;
+      ALTER TABLE diary_entries DROP COLUMN locked;
+      ALTER TABLE accounts DROP COLUMN journal_pin_hash;
       UPDATE quiz_attempts SET id = ${lastAttemptId};
       INSERT INTO reminder_deliveries VALUES ('missing-classroom', '2026-12-24', 1, 0, 0, NULL);
     `);
@@ -88,6 +90,8 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
       await original.run(`ALTER TABLE classrooms DROP CONSTRAINT classrooms_daily_minutes_check,
         ADD CONSTRAINT classrooms_daily_minutes_check CHECK (daily_minutes IN (15, 30, 45))`);
       await original.run('DROP TABLE journal_tracking_rounds, journal_push_keys, journal_push_subscriptions');
+      await original.run('ALTER TABLE diary_entries DROP COLUMN locked');
+      await original.run('ALTER TABLE accounts DROP COLUMN journal_pin_hash');
       await original.run('DELETE FROM studieberry_schema_migrations WHERE version >= 2');
     } finally {
       await original.close();

@@ -29,6 +29,7 @@ export function tableSchema(dialect: 'sqlite' | 'postgres') {
       email TEXT NOT NULL UNIQUE,
       display_name TEXT,
       password_hash TEXT NOT NULL,
+      journal_pin_hash TEXT,
       session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id),
       verified_at ${timestamp},
       verification_hash TEXT UNIQUE,
@@ -56,6 +57,7 @@ export function tableSchema(dialect: 'sqlite' | 'postgres') {
       title TEXT,
       note TEXT NOT NULL CHECK (note <> ''),
       format TEXT,
+      locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS diary_by_session_and_day ON diary_entries(session_id, day);

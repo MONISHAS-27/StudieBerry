@@ -76,6 +76,57 @@ it('creates a persistent account, claims existing guest data, and revokes the co
   await restarted.get('/api/dashboard').set('Cookie', accountCookie).expect(401);
 });
 
+it('locks diary content behind a reusable account PIN and keeps it out of reminders', async () => {
+  let now = new Date('2026-12-08T12:00:00Z');
+  const messages: Delivery[] = [];
+  app = await createApp({ quiet: true, databasePath: ':memory:', clock: () => now,
+    mailer: { baseUrl: new URL('https://studieberry.example.test'), send: async (message) => { messages.push(message); } } });
+  const server = app.getHttpServer();
+  const owner = request.agent(server);
+  const other = request.agent(server);
+  await owner.post('/api/auth/signup').send(credentials).expect(201);
+  await other.post('/api/auth/signup').send({ ...credentials, email: 'another@example.test' }).expect(201);
+  await owner.post('/api/auth/send-verification').send({}).expect(200);
+  await owner.post('/api/auth/verify-email').send({ token: messages.pop()?.text.match(/#([\w-]{43})/)?.[1] }).expect(200);
+  const path = '/api/diary/2026-12-08';
+  const note = { title: 'Private title', note: 'Private note text' };
+  const { id } = (await owner.post(path).send(note).expect(201)).body[0];
+  const lock = `${path}/${id}/lock`;
+  const reminder = `${path}/${id}/reminder`;
+  await owner.put(lock).send({ locked: true }).expect(409);
+  await owner.put('/api/auth/journal-pin').send({ pin: '77' }).expect(400);
+  const status = (await owner.put('/api/auth/journal-pin').send({ pin: '0427' }).expect(200)).body;
+  expect(status.account.journalPinSet).toBe(true);
+  expect(JSON.stringify(status)).not.toContain('0427');
+  await owner.put(reminder).send({ time: '18:00' }).expect(200);
+  await owner.put(lock).send({ locked: true }).expect(200);
+  await owner.put(`${path}/${id}`).send({ note: 'Overwrite' }).expect(409);
+  await owner.put(reminder).send({ time: '18:10' }).expect(409);
+  await request(server).put(lock).send({ locked: false, pin: '0427' }).expect(401);
+  await other.put('/api/auth/journal-pin').send({ pin: '0427' }).expect(200);
+  await other.put(lock).send({ locked: false, pin: '0427' }).expect(404);
+  const day = (await owner.get(path).expect(200)).body[0];
+  expect(day).toMatchObject({ id, locked: true, note: '' });
+  expect(day).not.toHaveProperty('title');
+  expect((await owner.get('/api/diary/today').expect(200)).body.entries).toEqual([day]);
+  expect((await owner.get('/api/diary/entries?month=2026-12').expect(200)).body[0]).toMatchObject({ locked: true, title: 'Locked note' });
+  now = new Date('2026-12-08T12:31:00Z');
+  await app.get(Reminders).sendDue();
+  expect(messages).toHaveLength(1);
+  expect(messages[0].text).toContain('enter your PIN');
+  expect(messages[0].text).not.toContain(note.note);
+
+  await owner.put('/api/auth/journal-pin').send({ pin: '1358' }).expect(400);
+  await owner.put('/api/auth/journal-pin').send({ pin: '1358', currentPin: '0427' }).expect(200);
+  await owner.put(lock).send({ locked: false, pin: '0427' }).expect(400);
+  for (let attempt = 0; attempt < 5; attempt++) await owner.put(lock).send({ locked: false, pin: '0000' }).expect(400);
+  await owner.put(lock).send({ locked: false, pin: '1358' }).expect(429);
+  now = new Date('2026-12-08T12:42:00Z');
+  const unlocked = (await owner.put(lock).send({ locked: false, pin: '1358' }).expect(200)).body[0];
+  expect(unlocked).toMatchObject({ id, ...note });
+  expect(unlocked).not.toHaveProperty('locked');
+});
+
 it('resets a password with a single-use emailed link and signs out every existing session', async () => {
   temp = mkdtempSync(join(tmpdir(), 'learnmate-reset-'));
   const databasePath = join(temp, 'learnmate.sqlite');
