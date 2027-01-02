@@ -75,6 +75,7 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     source.exec(`
       ALTER TABLE diary_entries DROP COLUMN format;
       ALTER TABLE diary_entries DROP COLUMN locked;
+      ALTER TABLE diary_entries DROP COLUMN updated_at;
       ALTER TABLE accounts DROP COLUMN journal_pin_hash;
       UPDATE quiz_attempts SET id = ${lastAttemptId};
       INSERT INTO reminder_deliveries VALUES ('missing-classroom', '2026-12-24', 1, 0, 0, NULL);
@@ -91,6 +92,7 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
         ADD CONSTRAINT classrooms_daily_minutes_check CHECK (daily_minutes IN (15, 30, 45))`);
       await original.run('DROP TABLE journal_tracking_rounds, journal_push_keys, journal_push_subscriptions');
       await original.run('ALTER TABLE diary_entries DROP COLUMN locked');
+      await original.run('ALTER TABLE diary_entries DROP COLUMN updated_at');
       await original.run('ALTER TABLE accounts DROP COLUMN journal_pin_hash');
       await original.run('DELETE FROM studieberry_schema_migrations WHERE version >= 2');
     } finally {
@@ -132,7 +134,8 @@ it.skipIf(!postgresUrl)('imports existing SQLite data and serves it through Post
     expect(notes.body[0]).toMatchObject({ title: 'Plan', reminderTime: '14:00' });
     const timesheet = await migrated.get('/api/tracking/days/2026-12-24').expect(200);
     expect(timesheet.body.rounds).toMatchObject([{ id: trackingId, activity: 'Read a book', recallNote, recallFormat }]);
-    await migrated.put(`${notePath}/${noteIds[0]}`).send({ note: 'Review Python variables today.' }).expect(200);
+    const edited = await migrated.put(`${notePath}/${noteIds[0]}`).send({ note: 'Review Python variables today.' }).expect(200);
+    expect(edited.body[0]).toMatchObject({ createdAt: notes.body[0].createdAt, updatedAt: now.toISOString() });
     await migrated.post(classroomPath + '/quiz-attempts').send({ answers: [1, 2, 0] }).expect(200);
     const dashboard = await migrated.get('/api/dashboard').expect(200);
     expect(dashboard.body.classrooms[0]).toMatchObject({

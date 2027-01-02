@@ -48,7 +48,8 @@ const diaryDayInput = z.iso.date();
 const diaryIdInput = z.uuid();
 const journalPin = z.string().regex(/^\d{4}$/);
 const journalPinInput = z.object({ pin: journalPin, currentPin: journalPin.optional() });
-const diaryLockInput = z.object({ locked: z.boolean(), pin: journalPin.optional() });
+const diaryLockInput = z.object({ locked: z.literal(true) });
+const diaryAccessInput = z.object({ pin: journalPin });
 const diaryFormatInput = z.array(z.object({
   insert: z.string().min(1).max(4001),
   attributes: z.object({
@@ -63,6 +64,7 @@ const diaryNoteInput = z.object({
   title: z.string().trim().max(80).optional(),
   format: diaryFormatInput.optional(),
 }).refine(formatMatchesNote);
+const lockedDiaryEditInput = diaryNoteInput.safeExtend({ pin: journalPin });
 const emailInput = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const credentialsInput = z.object({ email: emailInput, password: z.string().min(1).max(128) });
 const newPasswordInput = z.string().min(8).max(128);
@@ -305,10 +307,28 @@ class LearningController {
   }
 
   @Put('diary/:day/:id/lock')
-  async changeDiaryLock(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
+  async lockDiaryNote(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
     const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
     checkAccount(req, account.id);
-    return this.accounts.changeDiaryLock(account, validate(diaryDayInput, day), validate(diaryIdInput, id), validate(diaryLockInput, body));
+    validate(diaryLockInput, body);
+    return this.accounts.lockDiaryNote(account, validate(diaryDayInput, day), validate(diaryIdInput, id));
+  }
+
+  @Post('diary/:day/:id/protected')
+  @HttpCode(200)
+  async openLockedDiaryNote(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account.id);
+    const { pin } = validate(diaryAccessInput, body);
+    return this.accounts.accessLockedDiaryNote(account, validate(diaryDayInput, day), validate(diaryIdInput, id), pin);
+  }
+
+  @Put('diary/:day/:id/protected')
+  async editLockedDiaryNote(@Req() req: Request, @Param('day') day: string, @Param('id') id: string, @Body() body: unknown) {
+    const account = await this.accounts.require(requestCookie(req, AUTH_COOKIE));
+    checkAccount(req, account.id);
+    const { pin, ...edit } = validate(lockedDiaryEditInput, body);
+    return this.accounts.accessLockedDiaryNote(account, validate(diaryDayInput, day), validate(diaryIdInput, id), pin, edit);
   }
 }
 

@@ -92,6 +92,7 @@ it('locks diary content behind a reusable account PIN and keeps it out of remind
   const note = { title: 'Private title', note: 'Private note text' };
   const { id } = (await owner.post(path).send(note).expect(201)).body[0];
   const lock = `${path}/${id}/lock`;
+  const protectedNote = `${path}/${id}/protected`;
   const reminder = `${path}/${id}/reminder`;
   await owner.put(lock).send({ locked: true }).expect(409);
   await owner.put('/api/auth/journal-pin').send({ pin: '77' }).expect(400);
@@ -102,9 +103,10 @@ it('locks diary content behind a reusable account PIN and keeps it out of remind
   await owner.put(lock).send({ locked: true }).expect(200);
   await owner.put(`${path}/${id}`).send({ note: 'Overwrite' }).expect(409);
   await owner.put(reminder).send({ time: '18:10' }).expect(409);
-  await request(server).put(lock).send({ locked: false, pin: '0427' }).expect(401);
+  await owner.put(lock).send({ locked: false, pin: '0427' }).expect(400);
+  await request(server).post(protectedNote).send({ pin: '0427' }).expect(401);
   await other.put('/api/auth/journal-pin').send({ pin: '0427' }).expect(200);
-  await other.put(lock).send({ locked: false, pin: '0427' }).expect(404);
+  await other.post(protectedNote).send({ pin: '0427' }).expect(404);
   const day = (await owner.get(path).expect(200)).body[0];
   expect(day).toMatchObject({ id, locked: true, note: '' });
   expect(day).not.toHaveProperty('title');
@@ -118,13 +120,19 @@ it('locks diary content behind a reusable account PIN and keeps it out of remind
 
   await owner.put('/api/auth/journal-pin').send({ pin: '1358' }).expect(400);
   await owner.put('/api/auth/journal-pin').send({ pin: '1358', currentPin: '0427' }).expect(200);
-  await owner.put(lock).send({ locked: false, pin: '0427' }).expect(400);
-  for (let attempt = 0; attempt < 5; attempt++) await owner.put(lock).send({ locked: false, pin: '0000' }).expect(400);
-  await owner.put(lock).send({ locked: false, pin: '1358' }).expect(429);
+  await owner.post(protectedNote).send({ pin: '0427' }).expect(400);
+  for (let attempt = 0; attempt < 5; attempt++) await owner.post(protectedNote).send({ pin: '0000' }).expect(400);
+  await owner.post(protectedNote).send({ pin: '1358' }).expect(429);
   now = new Date('2026-12-08T12:42:00Z');
-  const unlocked = (await owner.put(lock).send({ locked: false, pin: '1358' }).expect(200)).body[0];
-  expect(unlocked).toMatchObject({ id, ...note });
-  expect(unlocked).not.toHaveProperty('locked');
+  const opened = await owner.post(protectedNote).send({ pin: '1358' }).expect(200);
+  expect(opened.headers['cache-control']).toBe('private, no-store');
+  expect(opened.body).toMatchObject({ id, locked: true, ...note });
+  expect((await owner.get(path).expect(200)).body).toEqual([day]);
+  await owner.put(protectedNote).send({ note: 'Private revision', pin: '0000' }).expect(400);
+  const updated = (await owner.put(protectedNote).send({ note: 'Private revision', pin: '1358' }).expect(200)).body;
+  expect(updated).toMatchObject({ id, locked: true, title: note.title, note: 'Private revision',
+    createdAt: day.createdAt, updatedAt: now.toISOString() });
+  expect((await owner.get(path).expect(200)).body).toEqual([{ ...day, updatedAt: now.toISOString() }]);
 });
 
 it('resets a password with a single-use emailed link and signs out every existing session', async () => {
@@ -347,7 +355,7 @@ it('emails only the scheduled diary note at a later India time and persists deli
   await owner.put(secondReminder).send({ time: null }).expect(200);
   const note = 'Review Java loops.\nTry a nested loop.';
   const edited = await owner.put(`${path}/${first.id}`).send({ note }).expect(200);
-  expect(edited.body).toEqual([{ ...first, note, reminderTime: '09:00' }, second]);
+  expect(edited.body).toEqual([{ ...first, note, updatedAt: now.toISOString(), reminderTime: '09:00' }, second]);
   await app.get(Reminders).sendDue();
   expect(messages).toHaveLength(0);
 

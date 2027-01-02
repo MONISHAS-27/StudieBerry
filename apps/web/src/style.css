@@ -505,14 +505,41 @@ th, td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .diary-index ul { max-height: 265px; overflow: auto; }
 .diary-index li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .diary-index li + li { border-top: 1px solid var(--line); }
-.diary-index-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; width: 100%; padding: 8px 4px; text-align: start; border-radius: 7px; }
+.diary-index-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; text-align: start; border-radius: 7px; }
 .diary-index-entry:hover, .diary-index-entry[aria-current="page"] { background: var(--surface-soft); }
-.diary-index-entry .heading-icon { width: 33px; height: 33px; }
 .diary-index-entry strong { display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 14px; }
 .diary-index-entry small { color: var(--muted); }
 .diary-lock-button { width: 40px; min-height: 40px; padding: 0; margin-inline-end: 2px; }
-.diary-locked-note { display: grid; justify-items: start; gap: 8px; font: 14px/1.5 var(--font-sans), sans-serif; }
-.diary-locked-note > svg { color: var(--accent-deep); }
+.diary-lock-button[data-locked="true"] { background: var(--accent-soft); color: var(--accent-deep); }
+.diary-lock-button[data-locked="true"]:enabled:hover { background: var(--banner); }
+.diary-notes .diary-page-paper:has(.diary-locked-note) { min-height: 0; }
+.diary-locked-note {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-inline-size: 340px;
+  margin: clamp(12px, 3vw, 30px) auto 8px;
+  padding: clamp(18px, 4vw, 28px) 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-align: center;
+  font: 14px/1.5 var(--font-sans), sans-serif;
+}
+.diary-locked-icon {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+.diary-locked-note > h4 { margin-top: 4px; font-size: 19px; }
+.diary-locked-note > p { max-inline-size: 25ch; }
+.diary-locked-note > button { min-height: 44px; margin-top: 5px; }
 .diary-form { display: grid; gap: 7px; scroll-margin-top: 12px; }
 .diary-form label { font-size: 14px; font-weight: 700; }
 .diary-form label span { color: var(--muted); font-size: 12px; font-weight: 500; }

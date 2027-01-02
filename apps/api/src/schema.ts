@@ -58,7 +58,8 @@ export function tableSchema(dialect: 'sqlite' | 'postgres') {
       note TEXT NOT NULL CHECK (note <> ''),
       format TEXT,
       locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      updated_at TEXT
     );
     CREATE INDEX IF NOT EXISTS diary_by_session_and_day ON diary_entries(session_id, day);
     CREATE TABLE IF NOT EXISTS diary_reminders (

@@ -106,7 +106,7 @@ async function postgresTransaction<T>(pool: Pool, work: (client: PoolClient) => 
   }
 }
 
-const postgresSchemaVersion = 7;
+const postgresSchemaVersion = 8;
 
 async function initializePostgres(pool: Pool) {
   await postgresTransaction(pool, async (client) => {
@@ -165,6 +165,10 @@ async function initializePostgres(pool: Pool) {
       await client.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS journal_pin_hash TEXT');
       await client.query('ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1))');
       await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (7)');
+    }
+    if (version < 8) {
+      await client.query('ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS updated_at TEXT');
+      await client.query('INSERT INTO studieberry_schema_migrations (version) VALUES (8)');
     }
   });
 }

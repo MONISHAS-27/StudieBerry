@@ -80,6 +80,7 @@ export interface DiaryEntry {
   note: string;
   format?: DiaryFormat;
   createdAt?: string;
+  updatedAt?: string;
   reminderTime: string | null;
   reminderSent: boolean;
 }
@@ -120,7 +121,7 @@ export async function api<T>(path: string, options?: {
       invalidateStudyReads((readPath) => readPath === '/dashboard');
     }
     const diaryDay = /^\/diary\/(\d{4}-\d{2}-\d{2})(?:\/|$)/.exec(path)?.[1];
-    if (diaryDay) {
+    if (diaryDay && !(options.method === 'POST' && path.endsWith('/protected'))) {
       const month = diaryDay.slice(0, 7);
       invalidateStudyReads((readPath) => readPath === '/diary/today' || readPath === `/diary/${diaryDay}`
         || readPath === `/diary?month=${month}` || readPath === `/diary/entries?month=${month}`);

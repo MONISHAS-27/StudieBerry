@@ -491,6 +491,10 @@ The user asked for a bend at the bottom of the note paper. The Study Journal now
 
 The user asked for more space between the notebook's left margin line and the edge. The Study Journal gives the line a wider inset and aligns both saved notes and the editor with it. Chromium verified the alignment on desktop and mobile. Type checks, the production build, 60 API tests, and 18 Chromium scenarios passed with local PostgreSQL. [Notebook styles](../apps/web/src/style.css)
 
+The user asked for the Entries box to “show the unlock icon” when an entry is open and to “again ask me for pin” after closing the tab or app. They also asked to “save the current time” on edits and improve the locked-note screen. Building on `24a65e3`, the journal shows open and closed padlocks, presents a compact unlock card on the notebook paper, and reveals a protected entry only in the current view after PIN verification. Saving an edit to a protected entry asks for the PIN again. SQLite and PostgreSQL store the latest edit time separately from the creation time used to order notebook pages. [Journal interface](../apps/web/src/study-diary.tsx) · [PostgreSQL migration 8](../apps/api/src/persistence.ts)
+
+Type checks, the production build, 60 API tests with local PostgreSQL, and all 18 Chromium scenarios on both SQLite and PostgreSQL passed. Browser coverage checks PIN failures, closing and reopening a tab, both entry icons, and matching edit timestamps in the Entries list and notebook. The compact locked panel fit at 320, 390, and 1360 pixels. [API checks](../apps/api/test/accounts.test.ts) · [Browser scenario](../tests/learner.spec.ts)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.

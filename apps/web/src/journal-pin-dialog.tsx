@@ -1,11 +1,12 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
-export type JournalPinMode = 'set' | 'change' | 'unlock';
+export type JournalPinMode = 'set' | 'change' | 'unlock' | 'save';
 
 const copy = {
   set: { title: 'Set journal PIN', description: 'Choose a four-digit PIN to use for all locked journal notes.', action: 'Save PIN' },
   change: { title: 'Change journal PIN', description: 'Use your current PIN to set a new one for your locked notes.', action: 'Save PIN' },
-  unlock: { title: 'Unlock note', description: 'Enter your journal PIN to remove the lock from this note.', action: 'Unlock note' },
+  unlock: { title: 'Unlock note', description: 'Enter your four-digit journal PIN to view this note. It locks again when you leave it.', action: 'View note' },
+  save: { title: 'Save locked note', description: 'Confirm your journal PIN to save your changes.', action: 'Save changes' },
 };
 
 export function JournalPinDialog({ mode, onClose, onSubmit }: {
@@ -16,6 +17,7 @@ export function JournalPinDialog({ mode, onClose, onSubmit }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { title, description, action } = copy[mode];
+  const requiresConfirmation = mode === 'set' || mode === 'change';
 
   useLayoutEffect(() => {
     const dialog = ref.current!;
@@ -28,7 +30,7 @@ export function JournalPinDialog({ mode, onClose, onSubmit }: {
     if (busy) return;
     const fields = new FormData(event.currentTarget);
     const pin = String(fields.get('pin'));
-    if (mode !== 'unlock' && pin !== fields.get('confirm')) {
+    if (requiresConfirmation && pin !== fields.get('confirm')) {
       setError('The PINs do not match.');
       return;
     }
@@ -51,14 +53,14 @@ export function JournalPinDialog({ mode, onClose, onSubmit }: {
     <form className="account-form" onSubmit={submit}>
       {mode === 'change' && <label>Current PIN<input name="current" type="password" inputMode="numeric"
         autoComplete="off" pattern="[0-9]{4}" maxLength={4} required autoFocus disabled={busy} /></label>}
-      <label>{mode === 'unlock' ? 'Journal PIN' : 'New PIN'}<input name="pin" type="password" inputMode="numeric"
+      <label>{requiresConfirmation ? 'New PIN' : 'Journal PIN'}<input name="pin" type="password" inputMode="numeric"
         autoComplete="off" pattern="[0-9]{4}" maxLength={4} required autoFocus={mode !== 'change'} disabled={busy} /></label>
-      {mode !== 'unlock' && <label>Confirm PIN<input name="confirm" type="password" inputMode="numeric"
+      {requiresConfirmation && <label>Confirm PIN<input name="confirm" type="password" inputMode="numeric"
         autoComplete="off" pattern="[0-9]{4}" maxLength={4} required disabled={busy} /></label>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="reminder-actions">
         <button className="button secondary" type="button" disabled={busy} onClick={onClose}>Cancel</button>
-        <button className="button primary" disabled={busy}>{busy ? 'Saving…' : action}</button>
+        <button className="button primary" disabled={busy}>{busy ? mode === 'unlock' ? 'Checking PIN…' : 'Saving…' : action}</button>
       </div>
     </form>
   </dialog>;

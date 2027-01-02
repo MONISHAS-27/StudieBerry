@@ -1,8 +1,9 @@
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, Lock, LockOpen, NotebookPen, Pencil, Plus, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, Lock, LockOpen, Pencil, Plus, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth, type AuthStatus } from './account';
-import { api, type DiaryDayCount, type DiaryEntry, type DiaryToday } from './api';
+import { api, journalSecurityChannel, type DiaryDayCount, type DiaryEntry, type DiaryToday } from './api';
 import { indiaDay } from './india-date';
 import { FormattedEntry, JournalEditor, type JournalContent } from './journal-editor';
 import { JournalTracker, type TrackingStatus } from './journal-tracking';
@@ -17,6 +18,7 @@ const dayLabel = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeZone:
 const entryDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const indiaTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const savedTime = new Intl.DateTimeFormat('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' });
+const savedDateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const arrowDays: Record<string, number | undefined> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
@@ -29,6 +31,13 @@ function calendarDate(day: string) {
 
 function noteCount(count: number) {
   return `${count} ${count === 1 ? 'note' : 'notes'}`;
+}
+
+function EntryTime({ entry }: { entry: DiaryEntry }) {
+  const stamp = entry.updatedAt ?? entry.createdAt;
+  const time = stamp ? Date.parse(stamp) : NaN;
+  return Number.isFinite(time) ? <time dateTime={stamp}
+    title={`${entry.updatedAt ? 'Last edited' : 'Saved'} ${savedDateTime.format(time)}`}>{savedTime.format(time)}</time> : null;
 }
 
 export default function StudyDiary({ today: localToday = indiaDay(), standalone = false, initial, tracking }: {
@@ -56,7 +65,9 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   const [reminderError, setReminderError] = useState('');
   const [reminderTipSeen, setReminderTipSeen] = useState(false);
   const [pending, setPending] = useState<'note' | 'reminder' | 'lock'>();
-  const [pinAction, setPinAction] = useState<{ mode: 'unlock' | 'set'; id: string }>();
+  const [pinAction, setPinAction] = useState<{ mode: 'unlock' | 'set' | 'save'; id: string }>();
+  const [openedNote, setOpenedNote] = useState<{ entry: DiaryEntry; accountId?: string }>();
+  const protectedRequest = useRef<AbortController>(undefined);
   const [lockError, setLockError] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -89,10 +100,12 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   const entries = dayData.data ?? [];
   // The API returns each day's entries in save order, including notes saved before the redesign.
   const pageIndex = Math.max(0, entries.findIndex(({ id }) => id === view.entryId));
-  const entry = entries[pageIndex];
-  const savedAt = view.composing !== 'new' && entry?.createdAt ? Date.parse(entry.createdAt) : NaN;
+  const selectedEntry = entries[pageIndex];
+  const visibleNote = openedNote?.accountId === accountId ? openedNote?.entry : undefined;
+  const entry = selectedEntry?.id === visibleNote?.id ? visibleNote : selectedEntry;
+  const noteLocked = Boolean(entry?.locked && entry.id !== visibleNote?.id);
   const reminderLabel = entry?.reminderSent ? 'Set another reminder' : entry?.reminderTime ? 'Edit reminder' : 'Set reminder';
-  const editingEntry = view.composing === 'edit' && entry?.id === view.entryId && !entry?.locked ? entry : undefined;
+  const editingEntry = view.composing === 'edit' && entry?.id === view.entryId && !noteLocked ? entry : undefined;
   const editingId = editingEntry?.id;
   const draftKey = editingId ?? selectedDay;
   const showEditor = Boolean(standalone && dayData.data && (!entry || view.composing === 'new' || editingEntry));
@@ -110,6 +123,36 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   const reminderId = reminder?.id;
   const timeToSave = reminder ? reminderTimeValue(reminder.time) : '';
   const timeTooEarly = Boolean(timeToSave && earliestTime && timeToSave < earliestTime);
+
+  const closeProtectedNote = useCallback(() => {
+    protectedRequest.current?.abort();
+    setOpenedNote(undefined);
+    const id = openedNote?.entry.id;
+    if (id) {
+      setDrafts((current) => ({ ...current, [id]: undefined }));
+      setView((current) => current.entryId === id && current.composing === 'edit' ? { entryId: id } : current);
+    }
+  }, [openedNote?.entry.id]);
+
+  useEffect(() => {
+    function clearProtectedView() {
+      closeProtectedNote();
+      setPinAction(undefined);
+    }
+    function pageHide() {
+      // Clear the rendered note before the browser can restore this document from its back-forward cache.
+      flushSync(clearProtectedView);
+    }
+    const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(journalSecurityChannel);
+    channel?.addEventListener('message', clearProtectedView);
+    window.addEventListener('pagehide', pageHide);
+    return () => {
+      channel?.close();
+      window.removeEventListener('pagehide', pageHide);
+    };
+  }, [closeProtectedNote]);
+
+  useEffect(() => () => protectedRequest.current?.abort(), [accountId]);
 
   useEffect(() => {
     if (requestedComposer) setSearch(search, { replace: true, state: null });
@@ -152,6 +195,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   }
 
   function select(day: string, entryId?: string) {
+    if (entryId !== visibleNote?.id) closeProtectedNote();
     focusPaper.current = Boolean(entryId);
     setSelectedDay(day);
     setView({ entryId });
@@ -182,6 +226,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
     if (!nextEntry || busy) return;
     if (nextIndex === 0 && document.activeElement === previousPage.current) focusEdge.current = 'next';
     if (nextIndex === entries.length - 1 && document.activeElement === nextPage.current) focusEdge.current = 'previous';
+    closeProtectedNote();
     setView({ entryId: nextEntry.id, turn: offset === 1 ? 'forward' : 'backward' });
     resetFeedback();
   }
@@ -209,6 +254,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
       navigate(`/journal?day=${selectedDay}`, { state: { journalComposer } satisfies JournalLocationState });
       return;
     }
+    if (composing === 'new') closeProtectedNote();
     focusEditor.current = true;
     setView(journalComposer);
     resetFeedback();
@@ -234,6 +280,10 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!dayData.data || !content.note.trim() || noteTooLong || busy) return;
+    if (editingEntry?.locked) {
+      setPinAction({ mode: 'save', id: editingEntry.id });
+      return;
+    }
     setPending('note');
     setError('');
     setMessage('');
@@ -270,28 +320,34 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
     }
   }
 
-  async function updateNoteLock(id: string, locked: boolean, pin?: string) {
+  async function lockNote(id: string) {
     updateEntries(await api<DiaryEntry[]>(`${dayPath}/${id}/lock`, {
-      method: 'PUT', accountId, body: { locked, pin },
+      method: 'PUT', accountId, body: { locked: true },
     }), false);
-    if (!locked) {
-      focusPaper.current = true;
-      setView({ entryId: id });
-    }
-    setMessage(locked ? 'Note locked.' : 'Note unlocked.');
+    setMessage('Note locked.');
   }
 
   async function requestNoteLock(note: DiaryEntry) {
     if (busy || showEditor) return;
     setLockError('');
     setMessage('');
-    if (note.locked || !auth?.account?.journalPinSet) {
-      setPinAction({ mode: note.locked ? 'unlock' : 'set', id: note.id });
+    if (note.id === visibleNote?.id) {
+      closeProtectedNote();
+      setMessage('Note locked.');
+      return;
+    }
+    if (note.locked) {
+      if (entry?.id !== note.id) select(selectedDay, note.id);
+      setPinAction({ mode: 'unlock', id: note.id });
+      return;
+    }
+    if (!auth?.account?.journalPinSet) {
+      setPinAction({ mode: 'set', id: note.id });
       return;
     }
     setPending('lock');
     try {
-      await updateNoteLock(note.id, true);
+      await lockNote(note.id);
     } catch (failure) {
       setLockError((failure as Error).message);
     } finally {
@@ -303,11 +359,32 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
     if (!pinAction) return;
     setPending('lock');
     try {
-      if (pinAction.mode === 'set' && !auth?.account?.journalPinSet) {
-        updateAuth(await api<AuthStatus>('/auth/journal-pin', { method: 'PUT', accountId, body: { pin } }));
+      if (pinAction.mode === 'set') {
+        if (!auth?.account?.journalPinSet) {
+          updateAuth(await api<AuthStatus>('/auth/journal-pin', { method: 'PUT', accountId, body: { pin } }));
+        }
+        await lockNote(pinAction.id);
+        return;
       }
-      await updateNoteLock(pinAction.id, pinAction.mode === 'set', pinAction.mode === 'unlock' ? pin : undefined);
+      const saving = pinAction.mode === 'save';
+      const controller = new AbortController();
+      protectedRequest.current = controller;
+      const opened = await api<DiaryEntry>(`${dayPath}/${pinAction.id}/protected`, {
+        method: saving ? 'PUT' : 'POST', accountId, signal: controller.signal,
+        body: saving ? { pin, note: content.note, title, format: content.format } : { pin },
+      });
+      if (controller.signal.aborted) return;
+      setOpenedNote({ entry: opened, accountId });
+      if (saving) {
+        updateEntries(entries.map((item) => item.id === opened.id ? { ...item, updatedAt: opened.updatedAt } : item), false);
+        clearDraft();
+      }
+      const editRequested = !saving && view.composing === 'edit' && view.entryId === opened.id;
+      focusPaper.current = !editRequested;
+      setView({ entryId: opened.id, composing: editRequested ? 'edit' : undefined });
+      setMessage(saving ? 'Note updated.' : 'Note opened.');
     } finally {
+      protectedRequest.current = undefined;
       setPending(undefined);
     }
   }
@@ -356,30 +433,34 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
           {dayData.error ? <p className="error" role="alert">Entries could not load. <button className="text-link" onClick={dayData.retry}>Retry</button></p>
             : !dayData.data ? <LoadingIndicator label="Loading entries…" />
             : !entries.length ? <p>No entries on this date.</p>
-            : <ul>{entries.map((item) => <li key={item.id}>
-              <button className="diary-index-entry" type="button" disabled={busy || Boolean(item.locked && showEditor)}
-                onClick={() => item.locked ? void requestNoteLock(item) : select(selectedDay, item.id)}
-                aria-haspopup={item.locked ? 'dialog' : undefined}
-                aria-current={item.id === entry?.id && !showEditor ? 'page' : undefined}>
-                <span className="heading-icon">{item.locked ? <Lock size={17} aria-hidden="true" /> : <NotebookPen size={17} aria-hidden="true" />}</span>
-                <span><strong dir="auto">{item.locked ? 'Locked note' : item.title || item.note.trim().replace(/\s+/g, ' ').slice(0, 80) || 'Untitled note'}</strong>
-                  {item.createdAt && Number.isFinite(Date.parse(item.createdAt)) && <small><time dateTime={item.createdAt}>{savedTime.format(Date.parse(item.createdAt))}</time></small>}
-                </span>
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
-              <button className="button secondary diary-lock-button" type="button" disabled={busy || showEditor}
-                aria-label={item.locked ? 'Unlock note' : 'Lock note'} title={item.locked ? 'Unlock note' : 'Lock note'}
-                aria-haspopup={item.locked || !auth?.account?.journalPinSet ? 'dialog' : undefined} onClick={() => void requestNoteLock(item)}>
-                {item.locked ? <LockOpen size={17} aria-hidden="true" /> : <Lock size={17} aria-hidden="true" />}
-              </button>
-            </li>)}</ul>}
+            : <ul>{entries.map((item) => {
+              const displayed = item.id === visibleNote?.id ? visibleNote : item;
+              const locked = Boolean(item.locked && displayed === item);
+              const lockLabel = locked ? 'Unlock note' : 'Lock note';
+              return <li key={item.id}>
+                <button className="diary-index-entry" type="button" disabled={busy || (locked && showEditor)}
+                  onClick={() => locked ? void requestNoteLock(item) : select(selectedDay, item.id)}
+                  aria-haspopup={locked ? 'dialog' : undefined}
+                  aria-current={item.id === entry?.id && !showEditor ? 'page' : undefined}>
+                  <span><strong dir="auto">{locked ? 'Locked note' : displayed.title || displayed.note.trim().replace(/\s+/g, ' ').slice(0, 80) || 'Untitled note'}</strong>
+                    <small><EntryTime entry={displayed} /></small>
+                  </span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+                <button className="button secondary diary-lock-button" type="button" disabled={busy || showEditor}
+                  aria-label={lockLabel} title={lockLabel} data-locked={locked}
+                  aria-haspopup={locked || !auth?.account?.journalPinSet ? 'dialog' : undefined} onClick={() => void requestNoteLock(item)}>
+                  {locked ? <Lock size={18} aria-hidden="true" /> : <LockOpen size={18} aria-hidden="true" />}
+                </button>
+              </li>;
+            })}</ul>}
           {lockError && <p className="error" role="alert">{lockError}</p>}
         </section>}
       <section className="diary-notes" aria-labelledby="diary-day-heading" aria-busy={busy}>
         <div className="section-heading diary-date-heading">
           <span className="heading-icon"><CalendarDays size={19} aria-hidden="true" /></span>
           <div><h3 id="diary-day-heading"><time dateTime={selectedDay}>{dayLabel.format(calendarDate(selectedDay))}</time></h3>
-            {Number.isFinite(savedAt) && <p><time dateTime={entry?.createdAt}>{savedTime.format(savedAt)}</time></p>}
+            {view.composing !== 'new' && entry && <p><EntryTime entry={entry} /></p>}
           </div>
           {entry && !showEditor && <span className="diary-page-number" role="status">Page {pageIndex + 1} of {entries.length}</span>}
         </div>
@@ -422,10 +503,12 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
               onPointerDown={startPageSwipe} onPointerUp={finishPageSwipe}
               onPointerCancel={() => { swipeStart.current = undefined; }}>
               <article className="diary-page-paper" data-turn={view.turn} aria-label="Saved note" ref={notebookPaper} tabIndex={-1}>
-                {entry.locked ? <div className="diary-locked-note">
-                  <Lock size={21} aria-hidden="true" /><p>This note is locked.</p>
-                  <button className="button secondary" type="button" aria-haspopup="dialog" disabled={busy}
-                    onClick={() => void requestNoteLock(entry)}>Unlock note</button>
+                {noteLocked ? <div className="diary-locked-note">
+                  <span className="diary-locked-icon"><Lock size={24} aria-hidden="true" /></span>
+                  <h4>Locked note</h4>
+                  <p>Enter your journal PIN to read or edit this entry.</p>
+                  <button className="button primary" type="button" aria-haspopup="dialog" disabled={busy}
+                    onClick={() => void requestNoteLock(entry)}><LockOpen size={16} aria-hidden="true" /> Unlock note</button>
                 </div> : <>
                   {entry.title && <h4 dir="auto">{entry.title}</h4>}
                   {entry.format ? <FormattedEntry format={entry.format} /> : <p className="diary-page-text" dir="auto">{entry.note}</p>}
@@ -442,7 +525,7 @@ export default function StudyDiary({ today: localToday = indiaDay(), standalone 
           {!entry && <p>No notes on this date.</p>}
           <div className="diary-entry-actions">
             <button className="text-link" type="button" disabled={busy} onClick={() => compose('new')}><Plus size={14} aria-hidden="true" /> Add note</button>
-            {entry && !entry.locked && <button className="text-link" type="button" onClick={() => compose('edit')} disabled={busy}><Pencil size={14} aria-hidden="true" /> Edit note</button>}
+            {entry && !noteLocked && <button className="text-link" type="button" onClick={() => compose('edit')} disabled={busy}><Pencil size={14} aria-hidden="true" /> Edit note</button>}
             {entry && !entry.locked && reminderDateAllowed && <button className="text-link" type="button" aria-haspopup="dialog"
               aria-controls={reminderId === entry.id ? reminderDialogId : undefined} disabled={busy}
               onClick={() => {

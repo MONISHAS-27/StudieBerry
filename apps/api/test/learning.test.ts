@@ -194,7 +194,8 @@ describe('study diary', () => {
   it('keeps multiple notes by date and browser session, including after a restart', async () => {
     temp = mkdtempSync(join(tmpdir(), 'learnmate-diary-'));
     const path = join(temp, 'test.sqlite');
-    const clock = () => new Date('2026-12-08T12:00:00Z');
+    let now = new Date('2026-12-08T12:00:00Z');
+    const clock = () => now;
     const server = await start(undefined, path, clock);
     const empty = await server.get('/api/diary?month=2026-12').expect(200);
     expect(empty.headers['cache-control']).toBe('private, no-store');
@@ -216,9 +217,11 @@ describe('study diary', () => {
     expect((await server.get(day).expect(200)).body).toEqual([]);
     await server.put(`${day}/${id}`).send({ note: 'Another browser cannot change this.' }).expect(404);
     await server.put(`/api/diary/2026-12-09/${id}`).set('Cookie', cookie).send({ note: 'Wrong date.' }).expect(404);
+    now = new Date('2026-12-08T12:20:00Z');
     const edit = await server.put(`${day}/${id}`).set('Cookie', cookie).send({ note: 'Finished chapter one in Java.' }).expect(200);
     expect(edit.body[0]).toEqual({ id, note: 'Finished chapter one in Java.', createdAt: first.body[0].createdAt,
-      reminderTime: null, reminderSent: false });
+      updatedAt: clock().toISOString(), reminderTime: null, reminderSent: false });
+    expect(edit.body[1]).toEqual(second.body[1]);
     await app!.close();
     app = undefined;
 
@@ -253,8 +256,8 @@ describe('study diary', () => {
     await server.put(`${day}/${id}`).set('Cookie', cookie)
       .send({ note: 'Link', format: [{ insert: 'Link\n', attributes: { link: 'https://example.test' } }] }).expect(400);
     const plain = await server.put(`${day}/${id}`).set('Cookie', cookie).send({ note: 'Plain revision' }).expect(200);
-    expect(plain.body[0]).toEqual({ id, title: 'Arrays', note: 'Plain revision', createdAt: created.body[0].createdAt,
-      reminderTime: null, reminderSent: false });
+    expect(plain.body[0]).toMatchObject({ id, title: 'Arrays', note: 'Plain revision', createdAt: created.body[0].createdAt,
+      updatedAt: expect.any(String), reminderTime: null, reminderSent: false });
   });
 
   it('validates calendar dates and rejects empty and oversized notes', async () => {

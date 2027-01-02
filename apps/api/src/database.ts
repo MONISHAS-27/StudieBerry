@@ -61,6 +61,9 @@ export function openSqliteFile(path: string) {
     if (!diaryColumns.some(({ name }) => name === 'locked')) {
       db.exec('ALTER TABLE diary_entries ADD COLUMN locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1))');
     }
+    if (!diaryColumns.some(({ name }) => name === 'updated_at')) {
+      db.exec('ALTER TABLE diary_entries ADD COLUMN updated_at TEXT');
+    }
     const trackingColumns = db.prepare('PRAGMA table_info(journal_tracking_rounds)').all();
     if (!trackingColumns.some(({ name }) => name === 'recall_format')) {
       db.exec('ALTER TABLE journal_tracking_rounds ADD COLUMN recall_format TEXT');
