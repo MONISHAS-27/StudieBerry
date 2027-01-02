@@ -495,6 +495,8 @@ The user asked for the Entries box to “show the unlock icon” when an entry i
 
 Type checks, the production build, 60 API tests with local PostgreSQL, and all 18 Chromium scenarios on both SQLite and PostgreSQL passed. Browser coverage checks PIN failures, closing and reopening a tab, both entry icons, and matching edit timestamps in the Entries list and notebook. The compact locked panel fit at 320, 390, and 1360 pixels. [API checks](../apps/api/test/accounts.test.ts) · [Browser scenario](../tests/learner.spec.ts)
 
+During deployment on Windows, the user reported “No such built-in module: node:sqlite” when running the PostgreSQL migration from Git Bash with Node.js 22.12.0. The `db:migrate` script now enables the SQLite module required by the shared database code. A local PostgreSQL check reproduced the original error and verified that the updated npm command applies migration 8 to a version 7 schema on Node.js 22.12.0. This follow-up builds on `3ef7468`. [Migration script command](../package.json)
+
 ## Pending checks
 
 - Verify that the browser shows and saves an **AI-generated plan** once the configured OpenAI API project has available credits.
